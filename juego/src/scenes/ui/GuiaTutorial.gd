@@ -1,4 +1,4 @@
-﻿# GuiaTutorial.gd
+# GuiaTutorial.gd
 # Sistema de Tutorial Interactivo, Contextual y Diegético en 2 Partes para 'Yunque & Sombra'
 # Especialidades combinadas: /programador_godot + /disenador_grafico + /sonidista + /game_feel
 # Nomenclatura de nodos 100% en español, cero emojis y tipado estricto (:=) conforme a docs/idea.txt §8.2
@@ -74,27 +74,27 @@ const PASOS_TUTORIAL: Array[Dictionary] = [
 	{
 		"numero": 10,
 		"subtitulo": "Fin de Jornada: A Descansar",
-		"descripcion": "Completaste los 3 pedidos del día. Ve al Dormitorio (ala este) y descansa en la cama [E] para reponer tu estamina."
+		"descripcion": "Completaste los 3 pedidos del día. Ve al Dormitorio (ala este) y usa la cama [E] para esperar la noche o dormir."
 	},
 	{
 		"numero": 11,
-		"subtitulo": "Extracción en la Mina",
-		"descripcion": "Entra a la Mina Subterránea por el túnel norte, enciende antorchas y pica vetas para extraer mena en bruto."
+		"subtitulo": "Expedición Nocturna a la Mina",
+		"descripcion": "Dirígete al Acceso a la Mina en el ala norte [E]. Enciende antorchas y pica vetas de mineral cuidando tu energía antes de medianoche."
 	},
 	{
 		"numero": 12,
 		"subtitulo": "Barriles de Acopio Minero",
-		"descripcion": "Inspecciona los barriles a la entrada de la mina [E] y selecciona hasta 3 menas iguales para cargar en tus manos."
+		"descripcion": "Al salir de la caverna, inspecciona los barriles a la entrada de la mina [E] y selecciona hasta 3 menas iguales para cargar en tus manos."
 	},
 	{
 		"numero": 13,
 		"subtitulo": "Carga Pesada al Taller",
-		"descripcion": "Camina lento con el mineral en las manos de regreso hacia la Fragua del taller."
+		"descripcion": "Camina con el mineral en tus manos hacia la Fragua del taller (o descansa en tu cama si la noche apremia)."
 	},
 	{
 		"numero": 14,
 		"subtitulo": "Fundición en la Fragua",
-		"descripcion": "Coloca las menas en la Fragua y atiza el fuelle hasta su punto de fusión máximo para recargar los barriles de lingotes."
+		"descripcion": "Coloca las menas en la Fragua y atiza el fuelle para fundirlas en lingotes. Al terminar, regresa a tu cama a descansar antes de las 00:00."
 	}
 ]
 
@@ -231,6 +231,23 @@ func avanzar_a_paso(nuevo_paso: int) -> void:
 	_actualizar_vista_paso(paso_actual, true)
 	paso_cambiado.emit(paso_actual)
 
+## Activa o reanuda inmediatamente el tutorial de la noche y expedición a la mina (Paso 11)
+func activar_tutorial_noche_mina() -> void:
+	tutorial_activo = true
+	tutorial_finalizado = false
+	parte_1_ocultada_temporalmente = false
+	_parte_2_iniciada = true
+	visible = true
+	if is_instance_valid(panel_pergamino_tutorial):
+		panel_pergamino_tutorial.modulate.a = 1.0
+		panel_pergamino_tutorial.scale = Vector2.ONE
+	if is_instance_valid(temporizador_observacion) and temporizador_observacion.is_stopped():
+		temporizador_observacion.start()
+	if paso_actual < 11:
+		avanzar_a_paso(11)
+	else:
+		_actualizar_vista_paso(paso_actual, true)
+
 ## Notifica un hito externo desde GameManager, estaciones, cama, mina o barriles
 func notificar_hito_externo(hito_id: String) -> void:
 	notificar_evento(hito_id)
@@ -276,7 +293,7 @@ func notificar_evento(evento_id: String) -> void:
 		"ha_dormido", "dormir_completado", "cama_usada", "mina_explorada", "zona_mina", "paso_10_completado":
 			if paso_actual == 9 or paso_actual == 10:
 				avanzar_a_paso(11)
-		"mena_extraida", "mineral_extraido", "veta_picada", "paso_11_completado":
+		"mena_extraida", "mineral_extraido", "veta_picada", "salida_mina", "paso_11_completado":
 			if paso_actual <= 11 and paso_actual >= 9:
 				avanzar_a_paso(12)
 		"menas_seleccionadas", "barril_mina_recogido", "carga_pesada_iniciada", "paso_12_completado":
