@@ -9,6 +9,7 @@ signal recalentar_solicitado(temperatura_actual: float)
 
 const HAMMER_EFFECT_SCENE: PackedScene = preload("res://src/scenes/workshop/HammerEffect.tscn")
 const EscalaTermica = preload("res://src/components/EscalaTermicaAcero.gd")
+const CatalogoModelosForja = preload("res://src/components/CatalogoModelosForja.gd")
 
 # Nodos en Español
 @onready var luz_brasas: TextureRect = $LuzBrasas
@@ -268,11 +269,15 @@ func reset_station(initial_color: Color = Color(0.96, 0.62, 0.04), initial_temp:
 	upper_offsets.clear()
 	lower_offsets.clear()
 
+	var datos_plantilla: Dictionary = CatalogoModelosForja.obtener_datos_plantilla(nombre_objeto_solicitado)
+	var init_hw: float = float(datos_plantilla.get("initial_half_width", INITIAL_HALF_WIDTH))
+	var init_th: float = float(datos_plantilla.get("initial_thickness", INITIAL_THICKNESS))
+
 	for i in range(NUM_SLICES):
 		var t: float = float(i) / float(NUM_SLICES - 1)
-		slice_x.append(lerpf(-INITIAL_HALF_WIDTH, INITIAL_HALF_WIDTH, t))
+		slice_x.append(lerpf(-init_hw, init_hw, t))
 		var bisel_extremo: float = 1.0 - 0.22 * pow(absf(t * 2.0 - 1.0), 3.0)
-		var semi_alto_inicial: float = (INITIAL_THICKNESS * 0.5) * bisel_extremo
+		var semi_alto_inicial: float = (init_th * 0.5) * bisel_extremo
 		upper_offsets.append(-semi_alto_inicial)
 		lower_offsets.append(semi_alto_inicial)
 
@@ -286,32 +291,21 @@ func _construir_silueta_objetivo() -> void:
 	target_x.clear()
 	target_upper.clear()
 	target_lower.clear()
-	var es_perno: bool = "perno" in nombre_objeto_solicitado.to_lower()
+	var datos_plantilla: Dictionary = CatalogoModelosForja.obtener_datos_plantilla(nombre_objeto_solicitado)
+	var tx: Array = datos_plantilla.get("target_x", [])
+	var tu: Array = datos_plantilla.get("target_upper", [])
+	var tl: Array = datos_plantilla.get("target_lower", [])
 
 	for i in range(NUM_SLICES):
-		var t: float = float(i) / float(NUM_SLICES - 1)
-		target_x.append(lerpf(-BAR_HALF_WIDTH, BAR_HALF_WIDTH, t))
-
-		var desired_half_height: float
-		if t < 0.18:
-			# Cabeza recalcada de clavo de compuerta o cabeza hexagonal de perno
-			var u_cab: float = t / 0.18
-			desired_half_height = lerpf(21.0, 26.0, sin(u_cab * PI * 0.75 + 0.2)) if not es_perno else lerpf(23.0, 25.0, sin(u_cab * PI * 0.8))
-		elif t < 0.27:
-			# Escalón del cuello bajo la cabeza
-			var u_cuello: float = (t - 0.18) / 0.09
-			desired_half_height = lerpf(25.0, 12.0 if not es_perno else 14.5, u_cuello)
-		elif t < 0.72:
-			# Vástago / espiga central firme
-			var u_vastago: float = (t - 0.27) / 0.45
-			desired_half_height = lerpf(12.0, 9.0, u_vastago) if not es_perno else lerpf(14.5, 12.5, u_vastago)
+		if i < tx.size():
+			target_x.append(float(tx[i]))
+			target_upper.append(float(tu[i]))
+			target_lower.append(float(tl[i]))
 		else:
-			# Punta piramidal aguda del clavo / chaflán cónico del perno
-			var u_punta: float = (t - 0.72) / 0.28
-			desired_half_height = lerpf(9.0, 1.8, u_punta) if not es_perno else lerpf(12.5, 5.5, u_punta)
-
-		target_upper.append(-desired_half_height)
-		target_lower.append(desired_half_height)
+			var t: float = float(i) / float(NUM_SLICES - 1)
+			target_x.append(lerpf(-BAR_HALF_WIDTH, BAR_HALF_WIDTH, t))
+			target_upper.append(-12.0)
+			target_lower.append(12.0)
 
 ## Recalienta la pieza tras regresar de la fragua SIN perder la forma ya martillada.
 func recalentar_pieza(nueva_temp: float, nuevo_color: Color = Color.WHITE) -> void:
@@ -551,29 +545,8 @@ func _get_x_for_slice(i: int) -> float:
 	return lerp(-BAR_HALF_WIDTH, BAR_HALF_WIDTH, t)
 
 func _rebuild_polygon() -> void:
-	var points: PackedVector2Array = PackedVector2Array()
-
-	# Sombrero redondeado de la cabeza izquierda del clavo/perno
-	var x_izq: float = _get_x_for_slice(0)
-	var semialto_izq: float = (lower_offsets[0] - upper_offsets[0]) * 0.5
-	var y_centro_izq: float = (upper_offsets[0] + lower_offsets[0]) * 0.5
-	points.append(Vector2(x_izq - minf(11.0, semialto_izq * 0.45), y_centro_izq + semialto_izq * 0.45))
-	points.append(Vector2(x_izq - minf(13.0, semialto_izq * 0.55), y_centro_izq))
-	points.append(Vector2(x_izq - minf(11.0, semialto_izq * 0.45), y_centro_izq - semialto_izq * 0.45))
-
-	for i in range(NUM_SLICES):
-		var x: float = _get_x_for_slice(i)
-		points.append(Vector2(x, upper_offsets[i]))
-
-	var u: int = NUM_SLICES - 1
-	var x_der: float = _get_x_for_slice(u)
-	var semialto_der: float = (lower_offsets[u] - upper_offsets[u]) * 0.5
-	points.append(Vector2(x_der + clampf(16.0 - semialto_der * 0.6, 6.0, 16.0), (upper_offsets[u] + lower_offsets[u]) * 0.5))
-
-	for i in range(NUM_SLICES - 1, -1, -1):
-		var x: float = _get_x_for_slice(i)
-		points.append(Vector2(x, lower_offsets[i]))
-
+	var tipo: String = CatalogoModelosForja.identificar_tipo(nombre_objeto_solicitado)
+	var points: PackedVector2Array = CatalogoModelosForja.construir_poligono_yunque(tipo, slice_x, upper_offsets, lower_offsets)
 	metal_polygon.polygon = points
 	if poligono_colision_metal:
 		poligono_colision_metal.polygon = points
@@ -581,19 +554,11 @@ func _rebuild_polygon() -> void:
 func _draw_target_guide() -> void:
 	if not guide_line or target_x.is_empty():
 		return
+	var tipo: String = CatalogoModelosForja.identificar_tipo(nombre_objeto_solicitado)
+	var pts_guia: PackedVector2Array = CatalogoModelosForja.obtener_puntos_guia_yunque(tipo, target_x, target_upper, target_lower)
 	guide_line.clear_points()
-	var x0: float = target_x[0]
-	var h0: float = absf(target_lower[0])
-	guide_line.add_point(Vector2(x0 - 10.0, h0 * 0.45))
-	guide_line.add_point(Vector2(x0 - 12.0, 0.0))
-	guide_line.add_point(Vector2(x0 - 10.0, -h0 * 0.45))
-	for i in range(NUM_SLICES):
-		guide_line.add_point(Vector2(target_x[i], target_upper[i]))
-	var xn: float = target_x[NUM_SLICES - 1]
-	guide_line.add_point(Vector2(xn + 14.0, 0.0))
-	for i in range(NUM_SLICES - 1, -1, -1):
-		guide_line.add_point(Vector2(target_x[i], target_lower[i]))
-	guide_line.add_point(Vector2(x0 - 10.0, h0 * 0.45))
+	for p in pts_guia:
+		guide_line.add_point(p)
 
 func _evaluate_current_shaping() -> float:
 	var total_error: float = 0.0

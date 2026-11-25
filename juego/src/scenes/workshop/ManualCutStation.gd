@@ -181,72 +181,108 @@ func _limpiar_hijos_dinamicos() -> void:
 			c.queue_free()
 
 func _construir_geometria_inicial(incoming_shape: PackedVector2Array) -> void:
-	# Extraer escala longitudinal y alto de cabeza reales logrados en el yunque cenital
-	var escala_largo: float = 1.0
-	var alto_cabeza: float = 25.0
-	if incoming_shape.size() >= 6:
+	if incoming_shape.size() >= 4:
+		# Adaptar la pieza y las rebabas a la geometría real moldeada en el yunque
+		main_workpiece.polygon = incoming_shape
+
 		var min_x: float = 9999.0
 		var max_x: float = -9999.0
-		var max_y_izq: float = 18.0
+		var min_y: float = 9999.0
+		var max_y: float = -9999.0
 		for p in incoming_shape:
 			min_x = minf(min_x, p.x)
 			max_x = maxf(max_x, p.x)
-			if p.x < -45.0:
-				max_y_izq = maxf(max_y_izq, absf(p.y))
-		escala_largo = clampf((max_x - min_x) / 270.0, 0.88, 1.16)
-		alto_cabeza = clampf(max_y_izq, 21.0, 29.0)
+			min_y = minf(min_y, p.y)
+			max_y = maxf(max_y, p.y)
 
-	var x_cab_ext: float = -138.0 * escala_largo
-	var x_cab_med: float = -126.0 * escala_largo
-	var x_cuello: float = -86.0 * escala_largo
+		var ancho_total: float = max_x - min_x
+		var x_cuello: float = min_x + ancho_total * 0.22
+		var x_punta_corte: float = max_x - ancho_total * 0.18
+		var y_centro: float = (min_y + max_y) * 0.5
 
-	# Actualizar guías de corte al perfil real del vástago del clavo/perno
-	scrap_lines[0]["start"] = Vector2(x_cuello, -13.0)
+		scrap_lines[0]["start"] = Vector2(x_cuello, min_y * 0.85)
+		scrap_lines[0]["end"] = Vector2(x_punta_corte, min_y * 0.75)
+		scrap_lines[1]["start"] = Vector2(x_cuello, max_y * 0.85)
+		scrap_lines[1]["end"] = Vector2(x_punta_corte, max_y * 0.75)
+		scrap_lines[2]["start"] = Vector2(x_punta_corte, min_y * 0.55)
+		scrap_lines[2]["end"] = Vector2(x_punta_corte, max_y * 0.55)
+
+		var mid_x: float = (x_cuello + x_punta_corte) * 0.5
+		scrap_top.polygon = PackedVector2Array([
+			scrap_lines[0]["start"],
+			Vector2(mid_x, min_y * 0.80),
+			scrap_lines[0]["end"],
+			scrap_lines[0]["end"] + Vector2(-12.0, -18.0),
+			Vector2(mid_x, min_y - 20.0),
+			scrap_lines[0]["start"] + Vector2(12.0, -18.0)
+		])
+		scrap_bottom.polygon = PackedVector2Array([
+			scrap_lines[1]["start"],
+			Vector2(mid_x, max_y * 0.80),
+			scrap_lines[1]["end"],
+			scrap_lines[1]["end"] + Vector2(-12.0, 18.0),
+			Vector2(mid_x, max_y + 20.0),
+			scrap_lines[1]["start"] + Vector2(12.0, 18.0)
+		])
+		scrap_tip.polygon = PackedVector2Array([
+			scrap_lines[2]["start"],
+			Vector2(max_x + 12.0, y_centro - 12.0),
+			Vector2(max_x + 24.0, y_centro),
+			Vector2(max_x + 12.0, y_centro + 12.0),
+			scrap_lines[2]["end"]
+		])
+		return
+
+	# Fallback por defecto: silueta de clavo tradicional si no se especifica forma previa
+	var x_cab_ext: float = -138.0
+	var x_cab_med: float = -126.0
+	var x_cuel: float = -86.0
+	var alto_cabeza: float = 25.0
+
+	scrap_lines[0]["start"] = Vector2(x_cuel, -13.0)
 	scrap_lines[0]["end"] = Vector2(95.0, -9.0)
-	scrap_lines[1]["start"] = Vector2(x_cuello, 13.0)
+	scrap_lines[1]["start"] = Vector2(x_cuel, 13.0)
 	scrap_lines[1]["end"] = Vector2(95.0, 9.0)
 	scrap_lines[2]["start"] = Vector2(95.0, -14.0)
 	scrap_lines[2]["end"] = Vector2(95.0, 14.0)
 
-	# Silueta fiel del Clavo Forjado / Perno: cabeza ancha recalcada a la izquierda,
-	# escalón de cuello marcado, vástago central firme y punta piramidal aguda a la derecha.
 	main_workpiece.polygon = PackedVector2Array([
 		Vector2(x_cab_ext - 6.0, 0.0),
 		Vector2(x_cab_ext, -alto_cabeza * 0.68),
 		Vector2(x_cab_med, -alto_cabeza),
-		Vector2(x_cuello - 4.0, -alto_cabeza * 0.92),
-		Vector2(x_cuello, -13.0),
+		Vector2(x_cuel - 4.0, -alto_cabeza * 0.92),
+		Vector2(x_cuel, -13.0),
 		Vector2(-15.0, -12.0),
 		Vector2(50.0, -10.5),
 		Vector2(95.0, -9.0),
-		Vector2(126.0 * escala_largo, 0.0),
+		Vector2(126.0, 0.0),
 		Vector2(95.0, 9.0),
 		Vector2(50.0, 10.5),
 		Vector2(-15.0, 12.0),
-		Vector2(x_cuello, 13.0),
-		Vector2(x_cuello - 4.0, alto_cabeza * 0.92),
+		Vector2(x_cuel, 13.0),
+		Vector2(x_cuel - 4.0, alto_cabeza * 0.92),
 		Vector2(x_cab_med, alto_cabeza),
 		Vector2(x_cab_ext, alto_cabeza * 0.68)
 	])
 	scrap_top.polygon = PackedVector2Array([
-		Vector2(x_cuello, -13.0),
+		Vector2(x_cuel, -13.0),
 		Vector2(-15.0, -12.0),
 		Vector2(50.0, -10.5),
 		Vector2(95.0, -9.0),
 		Vector2(86.0, -32.0),
 		Vector2(18.0, -36.0),
 		Vector2(-48.0, -34.0),
-		Vector2(x_cuello + 6.0, -29.0)
+		Vector2(x_cuel + 6.0, -29.0)
 	])
 	scrap_bottom.polygon = PackedVector2Array([
-		Vector2(x_cuello, 13.0),
+		Vector2(x_cuel, 13.0),
 		Vector2(-15.0, 12.0),
 		Vector2(50.0, 10.5),
 		Vector2(95.0, 9.0),
 		Vector2(86.0, 32.0),
 		Vector2(18.0, 36.0),
 		Vector2(-48.0, 34.0),
-		Vector2(x_cuello + 6.0, 29.0)
+		Vector2(x_cuel + 6.0, 29.0)
 	])
 	scrap_tip.polygon = PackedVector2Array([
 		Vector2(95.0, -9.0),
@@ -365,6 +401,9 @@ func _end_drag_cut() -> void:
 	_ejecutar_corte_polilinea_dibujada(_puntos_trazo)
 
 ## Ejecuta el corte real siguiendo la polilínea dibujada por el jugador (_puntos_trazo)
+func _ejecutar_corte_geometrico_libre(p1_bench: Vector2, p2_bench: Vector2) -> void:
+	_ejecutar_corte_polilinea_dibujada(PackedVector2Array([p1_bench, p2_bench]))
+
 func _ejecutar_corte_polilinea_dibujada(trazo_bench: PackedVector2Array) -> void:
 	var bench_center: Vector2 = cut_bench.size / 2.0 if cut_bench.size.x > 0 else Vector2(300, 150)
 	var trazo_local: PackedVector2Array = PackedVector2Array()

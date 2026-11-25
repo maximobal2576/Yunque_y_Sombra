@@ -10,6 +10,7 @@ signal item_delivered(quality: float, reward: int)
 
 const PORTRAIT_SERGEANT: Texture2D = preload("res://assets/sprites/characters/sergeant_portrait.png")
 const PORTRAIT_PEASANT: Texture2D = preload("res://assets/sprites/characters/peasant_portrait.png")
+const CatalogoModelosForja = preload("res://src/components/CatalogoModelosForja.gd")
 
 # Nodos en Español
 @onready var boton_campana: Button = $MesaMostrador/ContenedorCampana/BotonCampana
@@ -931,24 +932,29 @@ func set_piece_ready_for_delivery(quality: float, crafted_shape: PackedVector2Ar
 	bell_label.text = "Arrastra al cliente"
 
 func _configurar_geometria_pieza_mesada(crafted_shape: PackedVector2Array, color_acero: Color) -> void:
+	var item_name: String = str(active_order.get("item_name", "Clavo Forjado de Compuerta"))
+	var tipo: String = CatalogoModelosForja.identificar_tipo(item_name)
 	var poly: PackedVector2Array = crafted_shape
 	if poly.size() < 4:
-		poly = PackedVector2Array([
-			Vector2(-128, 0),
-			Vector2(-122, -22),
-			Vector2(-86, -22),
-			Vector2(-82, -12),
-			Vector2(85, -8),
-			Vector2(118, 0),
-			Vector2(85, 8),
-			Vector2(-82, 12),
-			Vector2(-86, 22),
-			Vector2(-122, 22)
-		])
+		poly = CatalogoModelosForja.obtener_poligono_canonica(tipo)
 
 	if pieza_entregable_mesada:
 		pieza_entregable_mesada.position = POSICION_PIEZA_EN_BANDEJA
 		pieza_entregable_mesada.scale = Vector2(0.88, 0.88)
+
+		# Limpiar y regenerar capas de detalles físicos de oficio
+		var contenedor_detalles: Node2D = pieza_entregable_mesada.get_node_or_null("ContenedorDetallesPiezaMesada") as Node2D
+		if contenedor_detalles == null:
+			contenedor_detalles = Node2D.new()
+			contenedor_detalles.name = "ContenedorDetallesPiezaMesada"
+			pieza_entregable_mesada.add_child(contenedor_detalles)
+		for c in contenedor_detalles.get_children():
+			c.queue_free()
+
+		var detalles: Array[Node2D] = CatalogoModelosForja.construir_detalles_pieza_mesada(tipo, poly, color_acero)
+		for d in detalles:
+			contenedor_detalles.add_child(d)
+
 	if poligono_pieza_terminada:
 		poligono_pieza_terminada.polygon = poly
 		poligono_pieza_terminada.color = color_acero
@@ -959,13 +965,17 @@ func _configurar_geometria_pieza_mesada(crafted_shape: PackedVector2Array, color
 		contorno_bisel_pieza.clear_points()
 		for pt in poly:
 			contorno_bisel_pieza.add_point(pt)
-		contorno_bisel_pieza.add_point(poly[0])
+		if poly.size() > 0:
+			contorno_bisel_pieza.add_point(poly[0])
 		contorno_bisel_pieza.default_color = color_acero.lightened(0.28)
 	if brillo_especular_pieza:
-		var pts_brillo: PackedVector2Array = PackedVector2Array()
-		for pt in poly:
-			pts_brillo.append(Vector2(pt.x * 0.82, pt.y * 0.38 - 3.0))
-		brillo_especular_pieza.polygon = pts_brillo
+		if tipo == "herradura":
+			brillo_especular_pieza.polygon = PackedVector2Array()
+		else:
+			var pts_brillo: PackedVector2Array = PackedVector2Array()
+			for pt in poly:
+				pts_brillo.append(Vector2(pt.x * 0.82, pt.y * 0.38 - 3.0))
+			brillo_especular_pieza.polygon = pts_brillo
 
 func _on_deliver_item_pressed() -> void:
 	if btn_deliver_item.disabled:

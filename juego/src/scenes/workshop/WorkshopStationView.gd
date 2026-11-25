@@ -687,6 +687,11 @@ func _on_to_anvil_pressed() -> void:
 	AudioManager.play_sfx("step_complete", 0.5, 0.03)
 	AudioManager.play_sfx("place_item", 0.0, 0.05)
 
+	if vista_mostrador and not vista_mostrador.active_order.is_empty():
+		var n_item: String = str(vista_mostrador.active_order.get("item_name", ""))
+		if not n_item.is_empty() and estacion_yunque and estacion_yunque.has_method("configurar_molde_encargo"):
+			estacion_yunque.configurar_molde_encargo(n_item)
+
 	if estacion_yunque and estacion_yunque.has_method("configurar_maleabilidad_metal"):
 		estacion_yunque.configurar_maleabilidad_metal(metal_seleccionado_id)
 
@@ -695,7 +700,6 @@ func _on_to_anvil_pressed() -> void:
 		estacion_yunque.recalentar_pieza(temperature, lingote_fragua.color)
 	else:
 		estacion_yunque.reset_station(lingote_fragua.color, temperature)
-	_switch_tab(StationTab.ANVIL)
 	_switch_tab(StationTab.ANVIL)
 
 func _on_anvil_completed(score: float, shape: PackedVector2Array) -> void:
