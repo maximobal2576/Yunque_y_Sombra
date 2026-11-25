@@ -66,7 +66,7 @@ func _run_tests() -> void:
 	assert_eq(hierro["temp_fusion"], 1200.0, "Hierro temp_fusion == 1200°C")
 	assert_eq(hierro["maleabilidad"], 1.00, "Hierro maleabilidad == 1.00")
 
-	# 2. Cizalla Corta
+	# 2. Cizalla Corta y Cortes Libres Ilimitados
 	print("\n[TEST 2] Verificación de Parámetros de Cizalla y Mostrador...")
 	var corte_script = load("res://src/scenes/workshop/ManualCutStation.gd")
 	assert_eq(corte_script.LARGO_MAXIMO_TRAZO, 130.0, "Cizalla LARGO_MAXIMO_TRAZO reducido a 130.0 px")
@@ -74,6 +74,23 @@ func _run_tests() -> void:
 	var mostrador_script = load("res://src/scenes/workshop/CounterShopView.gd")
 	assert_eq(mostrador_script.VELOCIDAD_REVELADO_RECETA, 0.42, "Velocidad de revelado de receta pausada a 0.42 chars/s")
 	assert_eq(mostrador_script.MAX_PEDIDOS_DIA_1, 3, "Tope de pedidos en Día 1 es 3")
+
+	# Probar cizalla con cortes ilimitados sin bloqueo al 3er corte
+	var corte_scene = load("res://src/scenes/workshop/ManualCutStation.tscn")
+	var corte_instance = corte_scene.instantiate()
+	root.add_child(corte_instance)
+	await process_frame
+	corte_instance.simulate_cut_all()
+	assert_true(corte_instance._all_cuts_completed(), "Las 3 rebabas guía fueron cortadas")
+	assert_false(corte_instance.btn_to_quench.disabled, "Botón hacia la tina habilitado al completar 3 cortes")
+	assert_eq(corte_instance.total_cortes_realizados, 3, "3 cortes iniciales contabilizados")
+
+	# Ejecutar 4to corte libre: no debe bloquearse ni mostrar error
+	corte_instance._process_drag_cut(Vector2(350, 150))
+	assert_true(corte_instance.total_cortes_realizados >= 4, "Corte libre #4 completado sin tope de 3 cortes")
+	assert_false(corte_instance.btn_to_quench.disabled, "Botón hacia la tina sigue habilitado tras el 4to corte")
+	corte_instance.queue_free()
+	await process_frame
 
 	# 3. Caminata Lenta del Jugador con Mena en Mano
 	print("\n[TEST 3] Verificación de Transporte Pesado en Player...")
@@ -135,6 +152,20 @@ func _run_tests() -> void:
 	# Probar consumo al meter lingote normal en horno
 	workshop.colocar_lingote_en_horno("hierro_dulce")
 	assert_eq(gm.stock_barriles_fragua["hierro_dulce"], 2, "Consumo de 1 lingote de hierro dulce (3 -> 2)")
+
+	# Cambiar a acero_carbono: el hierro dulce debe volver íntegro a su barril (2 -> 3) y acero consumirse (3 -> 2)
+	workshop.colocar_lingote_en_horno("acero_carbono")
+	assert_eq(gm.stock_barriles_fragua["hierro_dulce"], 3, "Hierro dulce devuelto íntegro al barril tras cambiar de metal (2 -> 3)")
+	assert_eq(gm.stock_barriles_fragua["acero_carbono"], 2, "Acero al carbono consumido en su lugar (3 -> 2)")
+
+	# Retirar el metal del horno manualmente: acero debe volver a 3 y el horno quedar vacío
+	workshop.retirar_lingote_del_horno()
+	assert_eq(gm.stock_barriles_fragua["acero_carbono"], 3, "Acero al carbono devuelto al barril al retirar del horno (2 -> 3)")
+	assert_false(workshop.tiene_lingote_en_horno, "Horno queda vacío tras retirar el lingote")
+
+	# Volver a colocar hierro dulce
+	workshop.colocar_lingote_en_horno("hierro_dulce")
+	assert_eq(gm.stock_barriles_fragua["hierro_dulce"], 2, "Hierro dulce vuelto a colocar para la forja")
 
 	# Ahora probar modo fundición con menas en la mano
 	gm.menas_en_mano_tipo = "bronce_cobre"

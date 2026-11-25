@@ -109,6 +109,7 @@ var _metal_en_arrastre: String = ""
 @onready var icono_fuelle: TextureRect = $PanelPrincipal/AreaContenido/EstacionFragua/BotonAtizarFuelle/IconoFuelle
 @onready var btn_atizar_fuelle: Button = $PanelPrincipal/AreaContenido/EstacionFragua/BotonAtizarFuelle
 @onready var btn_llevar_al_yunque: Button = $PanelPrincipal/AreaContenido/EstacionFragua/BotonLlevarAlYunque
+@onready var boton_retirar_lingote: Button = $PanelPrincipal/AreaContenido/EstacionFragua/BotonRetirarLingote if has_node("PanelPrincipal/AreaContenido/EstacionFragua/BotonRetirarLingote") else null
 @onready var etiqueta_estado_fragua: Label = $PanelPrincipal/AreaContenido/EstacionFragua/EtiquetaEstadoFragua
 
 # Ticket Papa's en Español
@@ -255,6 +256,8 @@ func _connect_signals() -> void:
 	# 2. Fragua y 3 Barriles de Metales
 	btn_atizar_fuelle.pressed.connect(_on_bellows_pressed)
 	btn_llevar_al_yunque.pressed.connect(_on_to_anvil_pressed)
+	if boton_retirar_lingote:
+		boton_retirar_lingote.pressed.connect(retirar_lingote_del_horno)
 	if barril_hierro_dulce:
 		barril_hierro_dulce.gui_input.connect(func(ev: InputEvent): _on_barril_gui_input(ev, "hierro_dulce"))
 	if barril_acero_carbono:
@@ -309,19 +312,25 @@ func _on_barril_gui_input(event: InputEvent, metal_id: String) -> void:
 		etiqueta_estado_fragua.modulate = Color(0.96, 0.82, 0.35)
 
 func _input(event: InputEvent) -> void:
-	if not visible or current_station != StationTab.FORGE or not _arrastrando_lingote_barril:
+	if not visible or current_station != StationTab.FORGE:
 		return
-	if event is InputEventMouseMotion:
-		if lingote_arrastrado:
-			lingote_arrastrado.global_position = estacion_fragua.get_global_mouse_position()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		_arrastrando_lingote_barril = false
-		if lingote_arrastrado:
-			lingote_arrastrado.visible = false
-		# Si soltó sobre el horno o hizo clic en el barril, introducir el lingote dentro del hogar
-		var pos_mouse: Vector2 = estacion_fragua.get_global_mouse_position()
-		if horno_fragua == null or horno_fragua.get_global_rect().grow(80.0).has_point(pos_mouse) or pos_mouse.x > 250.0 or not tiene_lingote_en_horno:
-			colocar_lingote_en_horno(_metal_en_arrastre)
+	if _arrastrando_lingote_barril:
+		if event is InputEventMouseMotion:
+			if lingote_arrastrado:
+				lingote_arrastrado.global_position = estacion_fragua.get_global_mouse_position()
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_arrastrando_lingote_barril = false
+			if lingote_arrastrado:
+				lingote_arrastrado.visible = false
+			# Si soltó sobre el horno o hizo clic en el barril, introducir el lingote dentro del hogar
+			var pos_mouse: Vector2 = estacion_fragua.get_global_mouse_position()
+			if horno_fragua == null or horno_fragua.get_global_rect().grow(80.0).has_point(pos_mouse) or pos_mouse.x > 250.0 or not tiene_lingote_en_horno:
+				colocar_lingote_en_horno(_metal_en_arrastre)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		if tiene_lingote_en_horno and not modo_fundicion_mena_activa and not _recalentando_en_fragua:
+			var pos_mouse: Vector2 = estacion_fragua.get_global_mouse_position()
+			if horno_fragua != null and horno_fragua.get_global_rect().grow(60.0).has_point(pos_mouse):
+				retirar_lingote_del_horno()
 
 ## Introduce físicamente el lingote seleccionado dentro de la cavidad de brasas del horno
 func colocar_lingote_en_horno(metal_id: String = "hierro_dulce") -> void:
@@ -329,14 +338,33 @@ func colocar_lingote_en_horno(metal_id: String = "hierro_dulce") -> void:
 		return
 	if not CATALOGO_METALES.has(metal_id):
 		metal_id = "hierro_dulce"
+
+	# Si ya tiene colocado exactamente el mismo metal en el horno, no duplicar ni descontar
+	if tiene_lingote_en_horno and metal_id == metal_seleccionado_id:
+		etiqueta_estado_fragua.text = "El lingote de %s ya está en el horno." % CATALOGO_METALES[metal_id]["nombre"]
+		etiqueta_estado_fragua.modulate = Color(0.96, 0.82, 0.35)
+		return
+
+	# Verificar si hay stock disponible del nuevo metal solicitado
+	if GameManager:
+		var stock: int = int(GameManager.stock_barriles_fragua.get(metal_id, 0))
+		if stock <= 0:
+			etiqueta_estado_fragua.text = "¡Barril de %s agotado (0/3)! Trae menas de la mina para fundir." % CATALOGO_METALES[metal_id]["nombre"]
+			etiqueta_estado_fragua.modulate = Color(0.95, 0.42, 0.35)
+			return
+
+	# Si ya había otro metal puesto erróneamente en el horno, devolverlo íntegro (+1) a su barril de origen
+	if tiene_lingote_en_horno and not _recalentando_en_fragua:
+		var metal_viejo: String = metal_seleccionado_id
+		if GameManager:
+			GameManager.devolver_lingote_barril_fragua(metal_viejo)
+
+	# Consumir el nuevo metal (-1)
 	if GameManager:
 		var consumido: bool = GameManager.consumir_lingote_barril_fragua(metal_id)
 		if not consumido:
-			var stock: int = int(GameManager.stock_barriles_fragua.get(metal_id, 0))
-			if stock <= 0:
-				etiqueta_estado_fragua.text = "¡Barril de %s agotado (0/3)! Trae menas de la mina para fundir." % CATALOGO_METALES[metal_id]["nombre"]
-				etiqueta_estado_fragua.modulate = Color(0.95, 0.42, 0.35)
-				return
+			return
+
 	metal_seleccionado_id = metal_id
 	tiene_lingote_en_horno = true
 	AudioManager.play_sfx("place_item", 0.5, 0.06)
@@ -352,6 +380,31 @@ func colocar_lingote_en_horno(metal_id: String = "hierro_dulce") -> void:
 		tw.tween_property(lingote_en_brasas, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	_resaltar_barril_activo(metal_id)
+	_actualizar_etiquetas_stock_barriles()
+	_update_forge_ui()
+
+## Retira el lingote del horno y lo devuelve íntegro a su barril correspondiente (+1 al stock)
+func retirar_lingote_del_horno() -> void:
+	if not tiene_lingote_en_horno or modo_fundicion_mena_activa or _recalentando_en_fragua:
+		return
+	var metal_a_devolver: String = metal_seleccionado_id
+	tiene_lingote_en_horno = false
+	if GameManager:
+		GameManager.devolver_lingote_barril_fragua(metal_a_devolver)
+
+	if lingote_arrastrado:
+		lingote_arrastrado.visible = false
+	if lingote_en_brasas:
+		lingote_en_brasas.visible = false
+	if lingote_fragua:
+		lingote_fragua.visible = false
+	if indicador_boca_horno:
+		indicador_boca_horno.visible = true
+	_resaltar_barril_activo("")
+
+	AudioManager.play_sfx("place_item", -2.0, 0.08)
+	etiqueta_estado_fragua.text = "Lingote de %s retirado del horno y devuelto al barril (+1 al stock)." % CATALOGO_METALES.get(metal_a_devolver, {}).get("nombre", metal_a_devolver)
+	etiqueta_estado_fragua.modulate = Color(0.95, 0.9, 0.8)
 	_actualizar_etiquetas_stock_barriles()
 	_update_forge_ui()
 
@@ -417,6 +470,11 @@ func _iniciar_fundicion_menas_en_mano() -> void:
 	_update_forge_ui()
 
 func close_station() -> void:
+	# Si el jugador sale del taller dejando un lingote sin forjar en el horno, devolverlo al barril
+	if tiene_lingote_en_horno and not _recalentando_en_fragua and not modo_fundicion_mena_activa and score_anvil == 0.0:
+		if GameManager:
+			GameManager.devolver_lingote_barril_fragua(metal_seleccionado_id)
+		tiene_lingote_en_horno = false
 	visible = false
 	capa_ticket_final.visible = false
 	AudioManager.stop_forge_ambience()
@@ -438,6 +496,11 @@ func _reiniciar_estaciones_para_nuevo_encargo() -> void:
 	score_polish = 0.0
 	final_quality = 0.0
 	reward_coins = 0
+
+	# Si había un lingote colocado en el horno que no llegó a ser forjado en el yunque, devolverlo al barril
+	if tiene_lingote_en_horno and not _recalentando_en_fragua and not modo_fundicion_mena_activa and score_anvil == 0.0:
+		if GameManager:
+			GameManager.devolver_lingote_barril_fragua(metal_seleccionado_id)
 
 	# Reset Fragua: empieza con el horno vacío esperando que el jugador tome un lingote de uno de los 3 barriles
 	temperature = TEMP_AMBIENTE_FRAGUA
@@ -608,6 +671,9 @@ func _update_forge_ui() -> void:
 	if llamas_internas_hogar:
 		llamas_internas_hogar.color = Color(1.0, 0.45, 0.08, lerpf(0.18, 0.68, factor_fuego))
 		llamas_internas_hogar.scale = Vector2(1.0, lerpf(0.65, 1.28, factor_fuego))
+
+	if boton_retirar_lingote:
+		boton_retirar_lingote.visible = (current_station == StationTab.FORGE and tiene_lingote_en_horno and not modo_fundicion_mena_activa and not _recalentando_en_fragua)
 
 	if not etiqueta_estado_fragua:
 		return

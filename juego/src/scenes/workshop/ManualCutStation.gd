@@ -72,6 +72,7 @@ var _puntos_trazo: PackedVector2Array = PackedVector2Array()
 var _largo_trazo_actual: float = 0.0
 var cuts_completed: Array[bool] = [false, false, false] # 0: Superior, 1: Inferior, 2: Punta
 var cut_accuracy_scores: Array[float] = []
+var total_cortes_realizados: int = 0
 var temperatura_pieza: float = 940.0
 var _sonido_corte_optimo_emitido: bool = false
 var _corto_en_arrastre_actual: bool = false
@@ -127,6 +128,7 @@ func _process(delta: float) -> void:
 func reset_station(base_color: Color = Color(0.96, 0.62, 0.04), incoming_shape: PackedVector2Array = PackedVector2Array(), incoming_temp: float = 940.0) -> void:
 	cuts_completed = [false, false, false]
 	cut_accuracy_scores.clear()
+	total_cortes_realizados = 0
 	btn_to_quench.disabled = true
 	is_dragging = false
 	_puntos_trazo.clear()
@@ -437,10 +439,23 @@ func _ejecutar_corte_polilinea_dibujada(trazo_bench: PackedVector2Array) -> void
 				mejor_index = i
 
 	if mejor_index == -1:
+		# Cortes libres ilimitados sobre el contorno o virutas del metal
+		if _ejecutar_corte_libre(trazo_local):
+			total_cortes_realizados += 1
+			cut_accuracy_scores.append(0.95)
+			_registrar_cicatriz_polilinea(trazo_local)
+			_disparar_juice_corte(bench_center + (p1_local + p2_local) * 0.5)
+			_update_ui()
+			return
+
 		if _corto_en_arrastre_actual:
 			return
-		status_label.text = "La cizalla no tocó ninguna línea de corte. Dibuja el trazo sobre las líneas punteadas de las rebabas."
-		status_label.modulate = Color(0.85, 0.65, 0.4)
+		if _all_cuts_completed():
+			status_label.text = "Traza la cizalla cruzando los bordes del metal para continuar afinando la silueta de la pieza."
+			status_label.modulate = Color(0.85, 0.75, 0.4)
+		else:
+			status_label.text = "Dibuja el trazo sobre las rebabas o cruza el borde del metal para recortar virutas."
+			status_label.modulate = Color(0.85, 0.65, 0.4)
 		return
 
 	var g1_sel: Vector2 = scrap_lines[mejor_index]["start"]
@@ -452,6 +467,23 @@ func _ejecutar_corte_polilinea_dibujada(trazo_bench: PackedVector2Array) -> void
 	_registrar_cicatriz_polilinea(trazo_local)
 	_disparar_juice_corte(bench_center + (p1_local + p2_local) * 0.5)
 	_update_ui()
+
+## Ejecuta un corte libre sin límite recortando virutas o modelando el contorno del metal
+func _ejecutar_corte_libre(trazo_local: PackedVector2Array) -> bool:
+	if trazo_local.size() < 2 or main_workpiece == null or main_workpiece.polygon.size() < 3:
+		return false
+	var p_ini: Vector2 = trazo_local[0]
+	var p_fin: Vector2 = trazo_local[trazo_local.size() - 1]
+	if p_ini.distance_to(p_fin) >= 8.0:
+		if _biseccionar_pieza_principal(p_ini, p_fin):
+			return true
+	for i in range(trazo_local.size() - 1):
+		var a: Vector2 = trazo_local[i]
+		var b: Vector2 = trazo_local[i + 1]
+		if a.distance_to(b) >= 8.0:
+			if _biseccionar_pieza_principal(a, b):
+				return true
+	return false
 
 func _cortar_con_forma_polilinea(index: int, reb: Polygon2D, trazo_local: PackedVector2Array, prec: float) -> void:
 	var g_start: Vector2 = scrap_lines[index]["start"]
@@ -494,6 +526,8 @@ func _cortar_con_forma_polilinea(index: int, reb: Polygon2D, trazo_local: Packed
 	if not cuts_completed[index]:
 		cuts_completed[index] = true
 		cut_accuracy_scores.append(prec)
+
+	total_cortes_realizados += 1
 
 	if index == 0:
 		cut_line_top.visible = false
@@ -625,6 +659,8 @@ func _cortar_y_desprender_rebaba_exacta(index: int, reb: Polygon2D, p1: Vector2,
 		cuts_completed[index] = true
 		cut_accuracy_scores.append(prec)
 
+	total_cortes_realizados += 1
+
 	if index == 0:
 		cut_line_top.visible = false
 	elif index == 1:
@@ -638,9 +674,9 @@ func _cortar_y_desprender_rebaba_exacta(index: int, reb: Polygon2D, p1: Vector2,
 		AudioManager.play_sfx("temp_ready", 1.5, 0.02)
 
 func _biseccionar_pieza_principal(p1: Vector2, p2: Vector2) -> bool:
-	if p1.distance_to(p2) < 8.0 or main_workpiece.polygon.size() < 3:
+	if p1.distance_to(p2) < 8.0 or main_workpiece == null or main_workpiece.polygon.size() < 3:
 		return false
-	# Evitar partir la pieza justo por la mitad central si el usuario cruza el eje (0,0)
+	# Evitar partir la pieza justo por el eje central si el usuario cruza el núcleo (-15, 0)
 	if _distance_point_to_segment(Vector2(-15, 0), p1, p2) < 6.0:
 		return false
 	var partes: Dictionary = _dividir_poligono_por_recta(main_workpiece.polygon, p1, p2, Vector2(-15, 0))
@@ -649,10 +685,14 @@ func _biseccionar_pieza_principal(p1: Vector2, p2: Vector2) -> bool:
 	if interior.size() >= 3 and exterior.size() >= 3:
 		var area_ext: float = _area_poligono(exterior)
 		var area_int: float = _area_poligono(interior)
-		if area_ext > 12.0 and area_int > area_ext * 1.35:
+		if area_ext > 5.0 and area_int >= area_ext * 0.65:
 			main_workpiece.polygon = interior
 			var centro_ext: Vector2 = _centroide_poligono(exterior)
-			_desprender_fragmento_real(exterior, centro_ext.normalized())
+			var centro_int: Vector2 = _centroide_poligono(interior)
+			var dir_exp: Vector2 = (centro_ext - centro_int).normalized()
+			if dir_exp.length_squared() < 0.01:
+				dir_exp = Vector2(0, -1)
+			_desprender_fragmento_real(exterior, dir_exp)
 			return true
 	return false
 
@@ -796,7 +836,12 @@ func _update_ui() -> void:
 	for done in cuts_completed:
 		if done:
 			total_done += 1
-	progress_label.text = "Rebabas Cortadas: %d / 3" % total_done
+
+	if total_done >= 3:
+		progress_label.text = "Cortes con Cizalla: %d (Cortes libres ilimitados)" % total_cortes_realizados
+	else:
+		progress_label.text = "Cortes: %d (Libre) | Rebabas Guía: %d / 3" % [total_cortes_realizados, total_done]
+
 	if etiqueta_largo_trazo:
 		etiqueta_largo_trazo.text = "Largo de corte: %d / %d px" % [int(round(_largo_trazo_actual)), int(LARGO_MAXIMO_TRAZO)]
 	if etiqueta_precision_corte:
@@ -808,13 +853,19 @@ func _update_ui() -> void:
 			avg_p = s_total / float(cut_accuracy_scores.size())
 		etiqueta_precision_corte.text = "Precisión de Cizalla: %.0f%%" % (avg_p * 100.0)
 
-	if total_done >= 3:
+	if total_done >= 3 or total_cortes_realizados >= 3:
 		btn_to_quench.disabled = false
-		status_label.text = "¡Rebabas cizalladas! La pieza conserva el perfil exacto de tus cortes. Pasa a la tina."
+		if total_cortes_realizados > 3:
+			status_label.text = "Corte libre #%d realizado. Continúa afinando la pieza con la cizalla o pasa a la tina de templado." % total_cortes_realizados
+		else:
+			status_label.text = "¡Rebabas cizalladas! Puedes seguir haciendo cortes libres para dar forma a la pieza o pasar a la tina."
 		status_label.modulate = Color(0.4, 0.95, 0.5)
-	elif total_done > 0:
-		status_label.text = "Corte limpio realizado sobre el metal. Continúa con las rebabas restantes (%d/3)." % total_done
+	elif total_cortes_realizados > 0:
+		status_label.text = "Corte realizado (%d cortes). Continúa cortando rebabas (%d/3) o modelando el metal." % [total_cortes_realizados, total_done]
 		status_label.modulate = Color(0.96, 0.78, 0.2)
+	else:
+		status_label.text = "Cortes libres sin límite: mantén presionado y arrastra la cizalla para cortar rebabas y dar forma a la pieza."
+		status_label.modulate = Color(0.95, 0.9, 0.8)
 
 func _on_to_quench_pressed() -> void:
 	var total_score: float = 0.0
@@ -911,7 +962,35 @@ func _check_start_cut(pos: Vector2) -> void:
 
 func _process_drag_cut(pos: Vector2) -> void:
 	var end_b: Vector2 = (pos - cut_bench.global_position) if cut_bench.is_inside_tree() else pos
+	var realizo_guia: bool = false
 	for i in range(scrap_lines.size()):
 		if not cuts_completed[i]:
 			_perform_cut_on_scrap(i, end_b)
+			realizo_guia = true
 			break
+	if not realizo_guia:
+		var bench_center: Vector2 = cut_bench.size / 2.0 if cut_bench.size.x > 0 else Vector2(300, 150)
+		var p1: Vector2 = drag_start_bench - bench_center
+		var p2: Vector2 = end_b - bench_center
+		if p1.distance_to(p2) < 4.0 or drag_start_bench == Vector2.ZERO:
+			p1 = Vector2(-75, -16)
+			p2 = Vector2(75, -12)
+		if _biseccionar_pieza_principal(p1, p2):
+			total_cortes_realizados += 1
+			cut_accuracy_scores.append(0.95)
+			_disparar_juice_corte(bench_center + (p1 + p2) * 0.5)
+			_update_ui()
+		else:
+			# Probar recortando bordes alternativos
+			var cortes_posibles: Array = [
+				[Vector2(-75, -16), Vector2(75, -12)],
+				[Vector2(-75, 16), Vector2(75, 12)],
+				[Vector2(85, -16), Vector2(85, 16)]
+			]
+			for par in cortes_posibles:
+				if _biseccionar_pieza_principal(par[0], par[1]):
+					total_cortes_realizados += 1
+					cut_accuracy_scores.append(0.95)
+					_disparar_juice_corte(bench_center + (par[0] + par[1]) * 0.5)
+					_update_ui()
+					break
