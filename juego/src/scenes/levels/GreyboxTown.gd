@@ -1,4 +1,4 @@
-﻿# GreyboxTown.gd
+# GreyboxTown.gd
 # Logica de nivel greybox, orquestacion espacial y oclusion estanca (/disenador_de_niveles)
 # Arquitectura topologica: Centro del Pueblo (Sur) <-> Pasillo Distribuidor <-> Taller (Oeste) / Mina (Norte) / Dormitorio (Este)
 # Nomenclatura de nodos 100% en español conforme a docs/idea.txt §8.2
@@ -143,6 +143,19 @@ const SPAWN_BEDROOM: Vector2 = Vector2(1010, 380)
 var _is_transitioning: bool = false
 var _active_tween: Tween = null
 
+# Almacenamiento en caché de colisiones y áreas para aislamiento físico estanco entre Exterior e Interior
+var _colisiones_interior: Array[CollisionShape2D] = []
+var _areas_interior: Array[Area2D] = []
+var _colisiones_exterior: Array[CollisionShape2D] = []
+var _areas_exterior: Array[Area2D] = []
+
+# Capa de Diálogo de Cama (Elección entre Esperar a la Noche o Dormir hasta Mañana)
+var capa_dialogo_cama: CanvasLayer = null
+var panel_dialogo_cama: PanelContainer = null
+var boton_opcion_noche: Button = null
+var boton_opcion_dormir: Button = null
+var boton_opcion_cancelar: Button = null
+
 # Panel de Inventario del Barril de Menas en Bruto (Layer 22, nodos 100% en español, cero emojis)
 var capa_inventario_barril_mina: CanvasLayer = null
 var panel_inventario_barril: PanelContainer = null
@@ -177,8 +190,16 @@ func _ready() -> void:
 	jugador.global_position = SPAWN_EXTERIOR_TOWN
 	_reset_camera()
 
-	# Configurar oclusion inicial inmediata (solo exterior visible)
+	# Cachear todos los CollisionShape2D y Area2D para aislamiento fisico estanco
+	_cachear_fisicas_nodo(interior_casa, _colisiones_interior, _areas_interior)
+	_cachear_fisicas_nodo(pueblo_exterior, _colisiones_exterior, _areas_exterior)
+
+	# Configurar oclusion inicial inmediata (solo exterior visible y activo)
 	set_active_zone(Zone.EXTERIOR, true)
+	_actualizar_atmosfera_horaria(true)
+
+	if TimeManager.has_signal("time_updated"):
+		TimeManager.time_updated.connect(func(_h: int, _m: int, _d: int, _p: String) -> void: _actualizar_atmosfera_horaria())
 
 	# Conectar prompt visual del jugador al HUD
 	jugador.interact_focus_changed.connect(hud_principal.set_prompt)
@@ -190,10 +211,10 @@ func _ready() -> void:
 	area_puerta_casa.interacted.connect(_enter_house_from_exterior)
 
 	# Conectar detectores de zona para oclusion estanca
-	detector_zona_exterior.body_entered.connect(func(body: Node2D) -> void: if body == jugador: set_active_zone(Zone.EXTERIOR))
-	detector_zona_pasillo.body_entered.connect(func(body: Node2D) -> void: if body == jugador: set_active_zone(Zone.PASILLO))
-	detector_zona_dormitorio.body_entered.connect(func(body: Node2D) -> void: if body == jugador: set_active_zone(Zone.DORMITORIO))
-	detector_zona_mina.body_entered.connect(func(body: Node2D) -> void: if body == jugador: set_active_zone(Zone.MINA))
+	detector_zona_exterior.body_entered.connect(func(body: Node2D) -> void: if body == jugador and not _is_transitioning: set_active_zone(Zone.EXTERIOR))
+	detector_zona_pasillo.body_entered.connect(func(body: Node2D) -> void: if body == jugador and not _is_transitioning: set_active_zone(Zone.PASILLO))
+	detector_zona_dormitorio.body_entered.connect(func(body: Node2D) -> void: if body == jugador and not _is_transitioning: set_active_zone(Zone.DORMITORIO))
+	detector_zona_mina.body_entered.connect(func(body: Node2D) -> void: if body == jugador and not _is_transitioning: set_active_zone(Zone.MINA))
 
 	if OS.get_environment("GODOT_PLAYTEST") == "1":
 		print("[GREYBOX] Activando PlaytestDriver por variable de entorno GODOT_PLAYTEST=1...")
@@ -214,6 +235,10 @@ func _ready() -> void:
 			mina_subterranea.salida_mina_solicitada.connect(_on_mine_exit_requested)
 		if mina_subterranea.has_signal("inspeccion_barril_mina_solicitada"):
 			mina_subterranea.inspeccion_barril_mina_solicitada.connect(_on_barriles_acopio_mina_interacted)
+		if mina_subterranea.has_signal("mineral_extraido"):
+			mina_subterranea.mineral_extraido.connect(func(_id: String, _cant: int) -> void: _notificar_tutorial("mineral_extraido"))
+		if mina_subterranea.has_signal("hito_primer_hierro_desbloqueado"):
+			mina_subterranea.hito_primer_hierro_desbloqueado.connect(func() -> void: _notificar_tutorial("mineral_extraido"))
 
 	# Conectar estaciones y objetos interactivos
 	area_cama.interacted.connect(_on_bed_interacted)
@@ -350,6 +375,12 @@ func set_active_zone(new_zone: Zone, immediate: bool = false) -> void:
 	if is_instance_valid(detector_zona_exterior):
 		detector_zona_exterior.monitoring = (new_zone == Zone.EXTERIOR)
 
+	# Aislamiento físico estanco: evitar teletransportes o colisiones cruzadas
+	var interior_activo: bool = (new_zone != Zone.EXTERIOR and new_zone != Zone.CAVERNAS_MINA)
+	var exterior_activo: bool = (new_zone == Zone.EXTERIOR)
+	_aplicar_estado_fisico(_colisiones_interior, _areas_interior, interior_activo)
+	_aplicar_estado_fisico(_colisiones_exterior, _areas_exterior, exterior_activo)
+
 	if new_zone == Zone.EXTERIOR:
 		if is_instance_valid(pueblo_exterior):
 			pueblo_exterior.visible = true
@@ -390,6 +421,45 @@ func set_active_zone(new_zone: Zone, immediate: bool = false) -> void:
 					GameManager.zona_actual = "mina"
 				jugador.set_camera_bounds(1780, 280, 2620, 920)
 				_notificar_tutorial("mina_explorada")
+
+func _cachear_fisicas_nodo(nodo_raiz: Node, lista_col: Array[CollisionShape2D], lista_areas: Array[Area2D]) -> void:
+	if not is_instance_valid(nodo_raiz):
+		return
+	for hijo: Node in nodo_raiz.find_children("*", "CollisionShape2D", true, false):
+		var col: CollisionShape2D = hijo as CollisionShape2D
+		if is_instance_valid(col):
+			lista_col.append(col)
+	for hijo: Node in nodo_raiz.find_children("*", "Area2D", true, false):
+		var area: Area2D = hijo as Area2D
+		if is_instance_valid(area):
+			lista_areas.append(area)
+
+func _aplicar_estado_fisico(lista_col: Array[CollisionShape2D], lista_areas: Array[Area2D], habilitado: bool) -> void:
+	for col: CollisionShape2D in lista_col:
+		if is_instance_valid(col):
+			col.set_deferred("disabled", not habilitado)
+	for area: Area2D in lista_areas:
+		if is_instance_valid(area):
+			area.set_deferred("monitoring", habilitado)
+			area.set_deferred("monitorable", habilitado)
+
+func _actualizar_atmosfera_horaria(inmediato: bool = false) -> void:
+	var es_noche: bool = (TimeManager.hour >= 17)
+	var color_ext: Color = Color(0.68, 0.70, 0.88, 1.0) if es_noche else Color(1.0, 1.0, 1.0, 1.0)
+	var color_int: Color = Color(0.92, 0.86, 0.78, 1.0) if es_noche else Color(1.0, 1.0, 1.0, 1.0)
+
+	if inmediato:
+		if is_instance_valid(pueblo_exterior):
+			pueblo_exterior.modulate = color_ext
+		if is_instance_valid(interior_casa):
+			interior_casa.modulate = color_int
+	else:
+		if is_instance_valid(pueblo_exterior):
+			var tw_ext := create_tween()
+			tw_ext.tween_property(pueblo_exterior, "modulate", color_ext, 0.6).set_trans(Tween.TRANS_SINE)
+		if is_instance_valid(interior_casa):
+			var tw_int := create_tween()
+			tw_int.tween_property(interior_casa, "modulate", color_int, 0.6).set_trans(Tween.TRANS_SINE)
 
 func _on_player_passed_out() -> void:
 	_teleport_player(SPAWN_BEDROOM)
@@ -454,9 +524,185 @@ func _teleport_player(target_pos: Vector2) -> void:
 # ==============================================================================
 
 func _on_bed_interacted() -> void:
+	if TimeManager.hour >= 17:
+		# Ya es de noche: dormir pasa directamente al resumen del día para iniciar el nuevo día
+		if GameManager.has_method("registrar_sueno_completado"):
+			GameManager.registrar_sueno_completado()
+		TimeManager.sleep_voluntarily()
+	else:
+		# Aún es de día/tarde: ofrecer elección entre esperar a la noche o dormir de una vez
+		abrir_dialogo_cama()
+
+func abrir_dialogo_cama() -> void:
+	if not is_instance_valid(capa_dialogo_cama):
+		_construir_capa_dialogo_cama()
+	capa_dialogo_cama.visible = true
+	AudioManager.play_sfx("place_item", 0.0, 0.05)
+
+func cerrar_dialogo_cama() -> void:
+	if is_instance_valid(capa_dialogo_cama):
+		capa_dialogo_cama.visible = false
+
+func _al_elegir_esperar_noche() -> void:
+	cerrar_dialogo_cama()
+	TimeManager.advance_to_night()
+	_actualizar_atmosfera_horaria()
+	AudioManager.play_sfx("place_item", 0.0, 0.05)
+	GameManager.post_notification("17:00 PM — Esperas hasta el anochecer. Es hora de explorar la mina trasera.")
+	if is_instance_valid(guia_tutorial) and guia_tutorial.has_method("activar_tutorial_noche_mina"):
+		guia_tutorial.activar_tutorial_noche_mina()
+	else:
+		_notificar_tutorial("paso_10_completado")
+
+func _al_elegir_dormir_hasta_manana() -> void:
+	cerrar_dialogo_cama()
 	if GameManager.has_method("registrar_sueno_completado"):
 		GameManager.registrar_sueno_completado()
 	TimeManager.sleep_voluntarily()
+
+func _al_elegir_cancelar_cama() -> void:
+	cerrar_dialogo_cama()
+	AudioManager.play_sfx("place_item", -2.0, 0.05)
+
+func _construir_capa_dialogo_cama() -> void:
+	if is_instance_valid(capa_dialogo_cama):
+		return
+
+	capa_dialogo_cama = CanvasLayer.new()
+	capa_dialogo_cama.name = "CapaDialogoCama"
+	capa_dialogo_cama.layer = 23
+	capa_dialogo_cama.visible = false
+	add_child(capa_dialogo_cama)
+
+	var fondo_oscuro: ColorRect = ColorRect.new()
+	fondo_oscuro.name = "FondoOscuroCama"
+	fondo_oscuro.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fondo_oscuro.color = Color(0.05, 0.04, 0.03, 0.82)
+	capa_dialogo_cama.add_child(fondo_oscuro)
+
+	var contenedor_centrado: CenterContainer = CenterContainer.new()
+	contenedor_centrado.name = "ContenedorCentradoCama"
+	contenedor_centrado.set_anchors_preset(Control.PRESET_FULL_RECT)
+	capa_dialogo_cama.add_child(contenedor_centrado)
+
+	panel_dialogo_cama = PanelContainer.new()
+	panel_dialogo_cama.name = "PanelDialogoCama"
+	panel_dialogo_cama.custom_minimum_size = Vector2(560.0, 310.0)
+	var estilo_panel: StyleBoxFlat = StyleBoxFlat.new()
+	estilo_panel.bg_color = Color(0.12, 0.09, 0.08, 0.98)
+	estilo_panel.border_width_left = 3
+	estilo_panel.border_width_top = 3
+	estilo_panel.border_width_right = 3
+	estilo_panel.border_width_bottom = 3
+	estilo_panel.border_color = Color(0.71, 0.60, 0.42, 1.0)
+	estilo_panel.corner_radius_top_left = 6
+	estilo_panel.corner_radius_top_right = 6
+	estilo_panel.corner_radius_bottom_right = 6
+	estilo_panel.corner_radius_bottom_left = 6
+	panel_dialogo_cama.add_theme_stylebox_override("panel", estilo_panel)
+	contenedor_centrado.add_child(panel_dialogo_cama)
+
+	var margen: MarginContainer = MarginContainer.new()
+	margen.name = "MargenDialogoCama"
+	margen.add_theme_constant_override("margin_left", 24)
+	margen.add_theme_constant_override("margin_top", 20)
+	margen.add_theme_constant_override("margin_right", 24)
+	margen.add_theme_constant_override("margin_bottom", 20)
+	panel_dialogo_cama.add_child(margen)
+
+	var columna: VBoxContainer = VBoxContainer.new()
+	columna.name = "ColumnaDialogoCama"
+	columna.add_theme_constant_override("separation", 14)
+	margen.add_child(columna)
+
+	var etiqueta_titulo: Label = Label.new()
+	etiqueta_titulo.name = "EtiquetaTituloCama"
+	etiqueta_titulo.text = "DESCANSO EN LA CAMA"
+	etiqueta_titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	etiqueta_titulo.add_theme_font_size_override("font_size", 18)
+	etiqueta_titulo.add_theme_color_override("font_color", Color(0.95, 0.90, 0.82, 1.0))
+	columna.add_child(etiqueta_titulo)
+
+	var etiqueta_desc: Label = Label.new()
+	etiqueta_desc.name = "EtiquetaDescripcionCama"
+	etiqueta_desc.text = "Aún es de día en el valle. Puedes aguardar a que caiga la noche para explorar la mina y extraer mineral, o dormir plácidamente hasta el amanecer para cerrar la jornada."
+	etiqueta_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	etiqueta_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	etiqueta_desc.add_theme_font_size_override("font_size", 13)
+	etiqueta_desc.add_theme_color_override("font_color", Color(0.86, 0.78, 0.66, 1.0))
+	columna.add_child(etiqueta_desc)
+
+	var separador: HSeparator = HSeparator.new()
+	separador.name = "SeparadorCama"
+	columna.add_child(separador)
+
+	var contenedor_botones: VBoxContainer = VBoxContainer.new()
+	contenedor_botones.name = "ContenedorBotonesCama"
+	contenedor_botones.add_theme_constant_override("separation", 10)
+	columna.add_child(contenedor_botones)
+
+	boton_opcion_noche = Button.new()
+	boton_opcion_noche.name = "BotonOpcionNoche"
+	boton_opcion_noche.custom_minimum_size = Vector2(0.0, 44.0)
+	boton_opcion_noche.text = "Esperar hasta la noche (Ir a la mina)"
+	boton_opcion_noche.add_theme_font_size_override("font_size", 14)
+	var estilo_btn_noche: StyleBoxFlat = StyleBoxFlat.new()
+	estilo_btn_noche.bg_color = Color(0.18, 0.14, 0.12, 1.0)
+	estilo_btn_noche.border_width_left = 2
+	estilo_btn_noche.border_width_top = 2
+	estilo_btn_noche.border_width_right = 2
+	estilo_btn_noche.border_width_bottom = 2
+	estilo_btn_noche.border_color = Color(0.85, 0.68, 0.32, 1.0)
+	estilo_btn_noche.corner_radius_top_left = 4
+	estilo_btn_noche.corner_radius_top_right = 4
+	estilo_btn_noche.corner_radius_bottom_right = 4
+	estilo_btn_noche.corner_radius_bottom_left = 4
+	boton_opcion_noche.add_theme_stylebox_override("normal", estilo_btn_noche)
+	boton_opcion_noche.add_theme_color_override("font_color", Color(0.98, 0.92, 0.82, 1.0))
+	boton_opcion_noche.pressed.connect(_al_elegir_esperar_noche)
+	contenedor_botones.add_child(boton_opcion_noche)
+
+	boton_opcion_dormir = Button.new()
+	boton_opcion_dormir.name = "BotonOpcionDormir"
+	boton_opcion_dormir.custom_minimum_size = Vector2(0.0, 44.0)
+	boton_opcion_dormir.text = "Dormir hasta mañana (Terminar el día)"
+	boton_opcion_dormir.add_theme_font_size_override("font_size", 14)
+	var estilo_btn_dormir: StyleBoxFlat = StyleBoxFlat.new()
+	estilo_btn_dormir.bg_color = Color(0.15, 0.12, 0.10, 1.0)
+	estilo_btn_dormir.border_width_left = 1
+	estilo_btn_dormir.border_width_top = 1
+	estilo_btn_dormir.border_width_right = 1
+	estilo_btn_dormir.border_width_bottom = 1
+	estilo_btn_dormir.border_color = Color(0.60, 0.50, 0.38, 1.0)
+	estilo_btn_dormir.corner_radius_top_left = 4
+	estilo_btn_dormir.corner_radius_top_right = 4
+	estilo_btn_dormir.corner_radius_bottom_right = 4
+	estilo_btn_dormir.corner_radius_bottom_left = 4
+	boton_opcion_dormir.add_theme_stylebox_override("normal", estilo_btn_dormir)
+	boton_opcion_dormir.add_theme_color_override("font_color", Color(0.90, 0.84, 0.74, 1.0))
+	boton_opcion_dormir.pressed.connect(_al_elegir_dormir_hasta_manana)
+	contenedor_botones.add_child(boton_opcion_dormir)
+
+	boton_opcion_cancelar = Button.new()
+	boton_opcion_cancelar.name = "BotonOpcionCancelar"
+	boton_opcion_cancelar.custom_minimum_size = Vector2(0.0, 36.0)
+	boton_opcion_cancelar.text = "Cancelar / Seguir trabajando"
+	boton_opcion_cancelar.add_theme_font_size_override("font_size", 12)
+	var estilo_btn_cancelar: StyleBoxFlat = StyleBoxFlat.new()
+	estilo_btn_cancelar.bg_color = Color(0.11, 0.09, 0.08, 1.0)
+	estilo_btn_cancelar.border_width_left = 1
+	estilo_btn_cancelar.border_width_top = 1
+	estilo_btn_cancelar.border_width_right = 1
+	estilo_btn_cancelar.border_width_bottom = 1
+	estilo_btn_cancelar.border_color = Color(0.42, 0.36, 0.30, 1.0)
+	estilo_btn_cancelar.corner_radius_top_left = 4
+	estilo_btn_cancelar.corner_radius_top_right = 4
+	estilo_btn_cancelar.corner_radius_bottom_right = 4
+	estilo_btn_cancelar.corner_radius_bottom_left = 4
+	boton_opcion_cancelar.add_theme_stylebox_override("normal", estilo_btn_cancelar)
+	boton_opcion_cancelar.add_theme_color_override("font_color", Color(0.76, 0.70, 0.62, 1.0))
+	boton_opcion_cancelar.pressed.connect(_al_elegir_cancelar_cama)
+	contenedor_botones.add_child(boton_opcion_cancelar)
 
 func _on_barriles_acopio_mina_interacted() -> void:
 	abrir_inventario_barril_mina()
@@ -704,7 +950,8 @@ func _on_mine_exit_requested() -> void:
 	_teleport_player(SPAWN_MINE_ACCESS_RETURN)
 	set_active_zone(Zone.MINA)
 	AudioManager.play_place_item()
-	GameManager.post_notification("Regresas al Acceso a la Mina en la parte trasera de la casa.")
+	_notificar_tutorial("salida_mina")
+	GameManager.post_notification("Regresas al Acceso a la Mina en la parte trasera de la casa. Revisa los barriles de acopio.")
 
 func _on_mine_tools_interacted() -> void:
 	GameManager.post_notification("Estantería minera: Picos gastados, cuerdas resecas y restos de carbón antiguo.")

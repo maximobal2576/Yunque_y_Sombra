@@ -1,4 +1,4 @@
-﻿[gd_scene format=3 uid="uid://dmjs2y5sfufh"]
+[gd_scene format=3 uid="uid://dmjs2y5sfufh"]
 
 [ext_resource type="Script" uid="uid://bb2o8txx4rtpt" path="res://src/scenes/levels/GreyboxTown.gd" id="1_town_script"]
 [ext_resource type="PackedScene" path="res://src/scenes/player/Player.tscn" id="2_player_scene"]

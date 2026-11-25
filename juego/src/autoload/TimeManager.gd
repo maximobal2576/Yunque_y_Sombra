@@ -107,6 +107,21 @@ func trigger_midnight_passout() -> void:
 	await get_tree().create_timer(dur_espera).timeout
 	start_new_day(stamina_pct, info_resumen)
 
+## Avanza inmediatamente el reloj a las 17:00 (Fase Nocturna: Cierre de mostrador y apertura de mina)
+func advance_to_night() -> void:
+	if hour < 17:
+		hour = 17
+		minute = 0
+		timer_accumulator = 0.0
+		emit_signal("shop_closed")
+		emit_current_time()
+		GameManager.post_notification("17:00 PM — Cae la noche. El taller baja el portón; inicia la fase nocturna.")
+	else:
+		emit_current_time()
+
+func is_night_phase() -> bool:
+	return hour >= 17
+
 func sleep_voluntarily() -> void:
 	if not is_time_running and GameManager.current_state == GameManager.State.SLEEPING:
 		return
