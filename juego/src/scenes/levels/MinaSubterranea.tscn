@@ -803,7 +803,7 @@ layout_mode = 2
 [node name="EtiquetaDescripcionHito" type="Label" parent="CinematicaPrimerHierro/ContenedorModalHito/PanelPergaminoHito/ContenedorVertical"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.129412, 0.101961, 0.086275, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 16
 text = "La roca cede y revela Hierro Puro junto a una nota oculta de tu tío Rodrik:"
 autowrap_mode = 2
 
@@ -812,18 +812,18 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.270588, 0.070588, 0.105882, 1)
 theme_override_constants/line_spacing = 4
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 16
 text = "«Los Señores Feudales mintieron: esta colina no es estéril, oculta el hierro más puro de la comarca. Forja en secreto y que sus emisarios no oigan tu pico.» — Tío Rodrik"
 autowrap_mode = 2
 
 [node name="BotonCerrarCinematica" type="Button" parent="CinematicaPrimerHierro/ContenedorModalHito/PanelPergaminoHito/ContenedorVertical"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_colors/font_color = Color(0.129412, 0.101961, 0.086275, 1)
 theme_override_colors/font_hover_color = Color(0.270588, 0.070588, 0.105882, 1)
 theme_override_colors/font_focus_color = Color(0.129412, 0.101961, 0.086275, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_hito_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hito_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_hito_hover")

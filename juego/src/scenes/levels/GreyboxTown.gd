@@ -525,16 +525,16 @@ func _construir_capa_inventario_barril_mina() -> void:
 	etiqueta_subtitulo.text = "Elige de 1 a 3 menas del mismo tipo para cargar en tus manos hacia la Fragua del taller."
 	etiqueta_subtitulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	etiqueta_subtitulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	etiqueta_subtitulo.add_theme_font_size_override("font_size", 12)
-	etiqueta_subtitulo.add_theme_color_override("font_color", Color(0.86, 0.78, 0.66, 1.0))
+	etiqueta_subtitulo.add_theme_font_size_override("font_size", 15)
+	etiqueta_subtitulo.add_theme_color_override("font_color", Color(0.92, 0.86, 0.74, 1.0))
 	columna_principal.add_child(etiqueta_subtitulo)
 
 	etiqueta_manos_actuales = Label.new()
 	etiqueta_manos_actuales.name = "EtiquetaManosActuales"
 	etiqueta_manos_actuales.text = "En tus manos: Ninguna mena cargada"
 	etiqueta_manos_actuales.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	etiqueta_manos_actuales.add_theme_font_size_override("font_size", 13)
-	etiqueta_manos_actuales.add_theme_color_override("font_color", Color(0.91, 0.56, 0.22, 1.0))
+	etiqueta_manos_actuales.add_theme_font_size_override("font_size", 16)
+	etiqueta_manos_actuales.add_theme_color_override("font_color", Color(0.96, 0.76, 0.26, 1.0))
 	columna_principal.add_child(etiqueta_manos_actuales)
 
 	var separador_superior: HSeparator = HSeparator.new()
@@ -566,7 +566,7 @@ func _construir_capa_inventario_barril_mina() -> void:
 		etiqueta_nombre.name = "EtiquetaNombreMena"
 		etiqueta_nombre.custom_minimum_size = Vector2(150.0, 0.0)
 		etiqueta_nombre.text = nombre_mena
-		etiqueta_nombre.add_theme_font_size_override("font_size", 14)
+		etiqueta_nombre.add_theme_font_size_override("font_size", 15)
 		etiqueta_nombre.add_theme_color_override("font_color", Color(0.95, 0.90, 0.82, 1.0))
 		fila_mena.add_child(etiqueta_nombre)
 
@@ -574,7 +574,7 @@ func _construir_capa_inventario_barril_mina() -> void:
 		etiqueta_stock.name = "EtiquetaStockMena"
 		etiqueta_stock.custom_minimum_size = Vector2(120.0, 0.0)
 		etiqueta_stock.text = "En barril: 0"
-		etiqueta_stock.add_theme_font_size_override("font_size", 13)
+		etiqueta_stock.add_theme_font_size_override("font_size", 15)
 		etiqueta_stock.add_theme_color_override("font_color", Color(0.88, 0.82, 0.70, 1.0))
 		fila_mena.add_child(etiqueta_stock)
 		etiquetas_cantidad_barril[tipo_id] = etiqueta_stock

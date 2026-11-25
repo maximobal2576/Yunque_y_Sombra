@@ -58,6 +58,25 @@ border_color = Color(0.95, 0.82, 0.35, 0.9)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_campana_badge"]
+bg_color = Color(0.0901961, 0.0705882, 0.0588235, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.709804, 0.603922, 0.415686, 0.95)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+shadow_color = Color(0, 0, 0, 0.65)
+shadow_size = 4
+shadow_offset = Vector2(0, 2)
 corner_radius_bottom_left = 10
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_burgundy_btn"]
@@ -491,12 +510,16 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -28.0
-offset_bottom = -6.0
+offset_top = -32.0
+offset_bottom = -4.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(1, 0.92, 0.55, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.95)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/shadow_outline_size = 2
+theme_override_font_sizes/font_size = 15
 text = "SUELTA LA PIEZA AQUÍ PARA ENTREGAR"
 horizontal_alignment = 1
 
@@ -551,8 +574,12 @@ offset_right = -16.0
 offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(0.94902, 0.901961, 0.8, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.960784, 0.901961, 0.8, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.95)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/shadow_outline_size = 2
+theme_override_font_sizes/font_size = 16
 text = "«...»"
 autowrap_mode = 2
 
@@ -608,18 +635,27 @@ stretch_mode = 5
 
 [node name="EtiquetaCampana" type="Label" parent="MesaMostrador/ContenedorCampana"]
 layout_mode = 1
-anchors_preset = 12
+anchors_preset = 7
+anchor_left = 0.5
 anchor_top = 1.0
-anchor_right = 1.0
+anchor_right = 0.5
 anchor_bottom = 1.0
-offset_top = -18.0
-offset_bottom = 2.0
+offset_left = -140.0
+offset_top = 10.0
+offset_right = 140.0
+offset_bottom = 44.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.94902, 0.901961, 0.8, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.960784, 0.88, 0.72, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.95)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/shadow_outline_size = 2
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_campana_badge")
 text = "[CLIC] LLAMAR"
 horizontal_alignment = 1
+autowrap_mode = 2
 
 [node name="EfectoTimbre" type="Label" parent="MesaMostrador/ContenedorCampana"]
 visible = false

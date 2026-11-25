@@ -38,6 +38,7 @@ func _ready() -> void:
 	banner_toast.visible = false
 	panel_menu_audio.visible = false
 	etiqueta_interaccion.text = ""
+	etiqueta_interaccion.visible = false
 	
 	TimeManager.time_updated.connect(_on_time_updated)
 	GameManager.stamina_changed.connect(_on_stamina_changed)
@@ -109,5 +110,7 @@ func _on_notification_posted(msg: String) -> void:
 func set_prompt(text: String) -> void:
 	if text == "":
 		etiqueta_interaccion.text = ""
+		etiqueta_interaccion.visible = false
 	else:
 		etiqueta_interaccion.text = "[E] %s" % text
+		etiqueta_interaccion.visible = true
