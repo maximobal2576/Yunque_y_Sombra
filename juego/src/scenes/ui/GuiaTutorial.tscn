@@ -3,23 +3,23 @@
 [ext_resource type="Script" path="res://src/scenes/ui/GuiaTutorial.gd" id="1_guia_tutorial_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel_tutorial"]
-bg_color = Color(0.117647, 0.090196, 0.07451, 0.88)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
+bg_color = Color(0.117647, 0.090196, 0.07451, 0.94)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
 border_color = Color(0.709804, 0.603922, 0.415686, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-shadow_color = Color(0, 0, 0, 0.45)
-shadow_size = 4
-shadow_offset = Vector2(0, 2)
-content_margin_left = 10.0
-content_margin_top = 8.0
-content_margin_right = 10.0
-content_margin_bottom = 8.0
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+shadow_color = Color(0, 0, 0, 0.65)
+shadow_size = 8
+shadow_offset = Vector2(0, 3)
+content_margin_left = 18.0
+content_margin_top = 14.0
+content_margin_right = 18.0
+content_margin_bottom = 14.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boton_saltar"]
 bg_color = Color(0.180392, 0.137255, 0.109804, 0.92)
@@ -28,14 +28,14 @@ border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.709804, 0.603922, 0.415686, 0.85)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-content_margin_left = 6.0
-content_margin_top = 2.0
-content_margin_right = 6.0
-content_margin_bottom = 2.0
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+content_margin_left = 10.0
+content_margin_top = 4.0
+content_margin_right = 10.0
+content_margin_bottom = 4.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_progreso_fondo"]
 bg_color = Color(0.0784314, 0.0588235, 0.0470588, 0.92)
@@ -44,17 +44,17 @@ border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.45098, 0.368627, 0.25098, 0.7)
-corner_radius_top_left = 2
-corner_radius_top_right = 2
-corner_radius_bottom_right = 2
-corner_radius_bottom_left = 2
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_progreso_relleno"]
 bg_color = Color(0.960784, 0.760784, 0.258824, 1)
-corner_radius_top_left = 2
-corner_radius_top_right = 2
-corner_radius_bottom_right = 2
-corner_radius_bottom_left = 2
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
 [node name="GuiaTutorial" type="CanvasLayer"]
 layer = 25
@@ -74,10 +74,10 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -336.0
-offset_top = 48.0
-offset_right = -12.0
-offset_bottom = 132.0
+offset_left = -460.0
+offset_top = 44.0
+offset_right = -16.0
+offset_bottom = 186.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_panel_tutorial")
@@ -85,20 +85,23 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_panel_tutorial")
 [node name="ContenedorVerticalTutorial" type="VBoxContainer" parent="ContenedorRaizTutorial/PanelPergaminoTutorial"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 
 [node name="CabeceraTutorial" type="HBoxContainer" parent="ContenedorRaizTutorial/PanelPergaminoTutorial/ContenedorVerticalTutorial"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="EtiquetaSubtituloPaso" type="Label" parent="ContenedorRaizTutorial/PanelPergaminoTutorial/ContenedorVerticalTutorial/CabeceraTutorial"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.960784, 0.760784, 0.258824, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/shadow_outline_size = 2
+theme_override_font_sizes/font_size = 16
 text = "El Legado del Tío"
 
 [node name="BotonSaltarTutorial" type="Button" parent="ContenedorRaizTutorial/PanelPergaminoTutorial/ContenedorVerticalTutorial/CabeceraTutorial"]
@@ -106,14 +109,14 @@ layout_mode = 2
 mouse_filter = 0
 theme_override_colors/font_color = Color(0.94902, 0.901961, 0.8, 1)
 theme_override_colors/font_hover_color = Color(0.960784, 0.760784, 0.258824, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 theme_override_styles/normal = SubResource("StyleBoxFlat_boton_saltar")
 theme_override_styles/hover = SubResource("StyleBoxFlat_boton_saltar")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_boton_saltar")
 text = "Saltar [T]"
 
 [node name="BarraProgresoTutorial" type="ProgressBar" parent="ContenedorRaizTutorial/PanelPergaminoTutorial/ContenedorVerticalTutorial"]
-custom_minimum_size = Vector2(0, 5)
+custom_minimum_size = Vector2(0, 7)
 layout_mode = 2
 mouse_filter = 2
 theme_override_styles/background = SubResource("StyleBoxFlat_progreso_fondo")
@@ -125,12 +128,15 @@ value = 1.0
 show_percentage = false
 
 [node name="EtiquetaInstruccionTutorial" type="Label" parent="ContenedorRaizTutorial/PanelPergaminoTutorial/ContenedorVerticalTutorial"]
-custom_minimum_size = Vector2(290, 0)
+custom_minimum_size = Vector2(400, 0)
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.94902, 0.901961, 0.8, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/line_spacing = 3
+theme_override_font_sizes/font_size = 14
 text = "Lee la carta y sigue las flechas al norte hasta la Herrería de tu tío Rodrik."
 autowrap_mode = 3
 

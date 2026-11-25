@@ -5,7 +5,7 @@ extends Node
 
 const POOL_SIZE: int = 12
 const BACKGROUND_MUSIC_PATH: String = "res://assets/audio/music/musica_fondo_tranquila.wav"
-const DEFAULT_MUSIC_VOLUME_DB: float = -13.5
+const DEFAULT_MUSIC_VOLUME_DB: float = -21.0
 const DEFAULT_FORGE_AMBIENT_DB: float = -24.0
 const MUTED_VOLUME_DB: float = -80.0
 
@@ -25,6 +25,8 @@ var _forge_base_volume_db: float = DEFAULT_FORGE_AMBIENT_DB
 var music_player: AudioStreamPlayer = null
 var _music_active: bool = false
 var _music_volume_db: float = DEFAULT_MUSIC_VOLUME_DB
+var _music_ducking_offset_db: float = 0.0
+var _ducking_tween: Tween = null
 var _forge_ambient_active: bool = false
 var _forge_ambient_timer: float = 0.0
 var _steam_tween: Tween = null
@@ -48,6 +50,7 @@ const PRELOADED_SOUNDS: Dictionary = {
 	"rock_shatter": preload("res://assets/audio/sfx/rock_shatter.wav"),
 	"torch_light": preload("res://assets/audio/sfx/torch_light.wav"),
 	"step_complete": preload("res://assets/audio/sfx/step_complete.wav"),
+	"tutorial_appear": preload("res://assets/audio/sfx/tutorial_appear.wav"),
 	"bg_music": preload("res://assets/audio/music/musica_fondo_tranquila.wav")
 }
 
@@ -69,42 +72,54 @@ const SOUND_PATHS: Dictionary = {
 	"rock_shatter": "res://assets/audio/sfx/rock_shatter.wav",
 	"torch_light": "res://assets/audio/sfx/torch_light.wav",
 	"step_complete": "res://assets/audio/sfx/step_complete.wav",
+	"tutorial_appear": "res://assets/audio/sfx/tutorial_appear.wav",
 	"bg_music": BACKGROUND_MUSIC_PATH
 }
 
+func _setup_audio_buses() -> void:
+	# Garantiza la arquitectura de 5 buses canónicos: Master -> Music | SFX | Ambient | UI
+	var bus_names: Array[StringName] = [&"Music", &"SFX", &"Ambient", &"UI"]
+	for b_name in bus_names:
+		if AudioServer.get_bus_index(b_name) == -1:
+			var idx: int = AudioServer.bus_count
+			AudioServer.add_bus(idx)
+			AudioServer.set_bus_name(idx, b_name)
+			AudioServer.set_bus_send(idx, &"Master")
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_audio_buses()
 	_load_all_samples()
 	audio_streams["warm_hearth"] = _generate_warm_hearth_ambience()
 	audio_streams["voice_blip"] = _generate_voice_blip_stream()
 	
-	# Instanciar pool fijo de reproductores para SFX one-shot (cero nodos huérfanos)
+	# Instanciar pool fijo de reproductores para SFX one-shot ruteados al bus SFX
 	for i: int in range(POOL_SIZE):
 		var p := AudioStreamPlayer.new()
 		p.name = "ReproductorSFX_%d" % i
-		p.bus = &"Master"
+		p.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
 		add_child(p)
 		players_pool.append(p)
 		_pool_base_volumes.append(0.0)
 		
-	# Reproductor dedicado para loop de vapor en la tina
+	# Reproductor dedicado para loop de vapor en la tina ruteado a SFX
 	steam_player = AudioStreamPlayer.new()
 	steam_player.name = "ReproductorVaporTina"
-	steam_player.bus = &"Master"
+	steam_player.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
 	if audio_streams.has("quench"):
 		steam_player.stream = audio_streams["quench"] as AudioStream
 	add_child(steam_player)
 
-	# Reproductor dedicado para ambiente cálido y suave de brasas de la fragua
+	# Reproductor dedicado para ambiente cálido y suave de brasas ruteado a Ambient
 	forge_ambient_player = AudioStreamPlayer.new()
 	forge_ambient_player.name = "ReproductorAmbienteFragua"
-	forge_ambient_player.bus = &"Master"
+	forge_ambient_player.bus = &"Ambient" if AudioServer.get_bus_index(&"Ambient") != -1 else &"Master"
 	_forge_base_volume_db = DEFAULT_FORGE_AMBIENT_DB
 	forge_ambient_player.stream = audio_streams["warm_hearth"] as AudioStream
 	forge_ambient_player.volume_db = _compute_ambience_db(_forge_base_volume_db)
 	add_child(forge_ambient_player)
 	
-	# Reproductor dedicado para música tranquila medieval/artesanal de fondo
+	# Reproductor dedicado para música tranquila medieval/artesanal ruteado a Music
 	music_player = AudioStreamPlayer.new()
 	music_player.name = "ReproductorMusicaFondo"
 	music_player.bus = &"Music" if AudioServer.get_bus_index(&"Music") != -1 else &"Master"
@@ -179,6 +194,14 @@ func set_master_volume(value: float) -> void:
 
 func set_music_volume(value: float) -> void:
 	music_volume = clampf(value, 0.0, 1.0)
+	var music_idx: int = AudioServer.get_bus_index(&"Music")
+	if music_idx != -1:
+		if music_volume <= 0.01:
+			AudioServer.set_bus_mute(music_idx, true)
+			AudioServer.set_bus_volume_db(music_idx, MUTED_VOLUME_DB)
+		else:
+			AudioServer.set_bus_mute(music_idx, false)
+			AudioServer.set_bus_volume_db(music_idx, linear_to_db(maxf(music_volume, 0.0001)))
 	_apply_music_volume()
 
 func _apply_music_volume() -> void:
@@ -188,7 +211,19 @@ func _apply_music_volume() -> void:
 		music_player.volume_db = MUTED_VOLUME_DB
 	else:
 		var offset_db: float = linear_to_db(maxf(music_volume, 0.0001))
-		music_player.volume_db = clampf(_music_volume_db + offset_db, MUTED_VOLUME_DB, 6.0)
+		music_player.volume_db = clampf(_music_volume_db + offset_db + _music_ducking_offset_db, MUTED_VOLUME_DB, 6.0)
+
+func _duck_music(duck_db: float = -4.5, duration: float = 0.35) -> void:
+	if not _music_active or not is_instance_valid(music_player):
+		return
+	if _ducking_tween != null and _ducking_tween.is_valid():
+		_ducking_tween.kill()
+	_music_ducking_offset_db = duck_db
+	_apply_music_volume()
+	_ducking_tween = create_tween()
+	_ducking_tween.set_ignore_time_scale(true)
+	_ducking_tween.tween_property(self, "_music_ducking_offset_db", 0.0, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_ducking_tween.tween_callback(func() -> void: _apply_music_volume())
 
 func _linear_to_offset_db(linear_val: float) -> float:
 	if linear_val <= 0.01:
@@ -203,6 +238,14 @@ func _compute_sfx_db(base_db: float) -> float:
 
 func set_sfx_volume(value: float) -> void:
 	sfx_volume = clampf(value, 0.0, 1.0)
+	var sfx_idx: int = AudioServer.get_bus_index(&"SFX")
+	if sfx_idx != -1:
+		if sfx_volume <= 0.01:
+			AudioServer.set_bus_mute(sfx_idx, true)
+			AudioServer.set_bus_volume_db(sfx_idx, MUTED_VOLUME_DB)
+		else:
+			AudioServer.set_bus_mute(sfx_idx, false)
+			AudioServer.set_bus_volume_db(sfx_idx, linear_to_db(maxf(sfx_volume, 0.0001)))
 	for i: int in range(players_pool.size()):
 		var p: AudioStreamPlayer = players_pool[i]
 		if is_instance_valid(p):
@@ -219,6 +262,14 @@ func _compute_ambience_db(base_db: float) -> float:
 
 func set_ambience_volume(value: float) -> void:
 	ambience_volume = clampf(value, 0.0, 1.0)
+	var amb_idx: int = AudioServer.get_bus_index(&"Ambient")
+	if amb_idx != -1:
+		if ambience_volume <= 0.01:
+			AudioServer.set_bus_mute(amb_idx, true)
+			AudioServer.set_bus_volume_db(amb_idx, MUTED_VOLUME_DB)
+		else:
+			AudioServer.set_bus_mute(amb_idx, false)
+			AudioServer.set_bus_volume_db(amb_idx, linear_to_db(maxf(ambience_volume, 0.0001)))
 	if is_instance_valid(forge_ambient_player):
 		forge_ambient_player.volume_db = _compute_ambience_db(_forge_base_volume_db)
 		if ambience_volume <= 0.01 and forge_ambient_player.playing:
@@ -449,23 +500,31 @@ func play_sfx(key: String, volume_db: float = 0.0, pitch_jitter: float = 0.0) ->
 	else:
 		player.pitch_scale = 1.0
 	if sfx_volume > 0.01:
+		_duck_music(-4.0, 0.30)
 		player.play()
 
+func play_tutorial_appear() -> void:
+	_duck_music(-5.5, 0.45)
+	play_sfx("tutorial_appear", 3.5, 0.03)
+
 func play_bell() -> void:
-	play_sfx("bell", 1.0, 0.05)
+	_duck_music(-4.5, 0.40)
+	play_sfx("bell", 3.0, 0.05)
 
 func play_bellows() -> void:
-	play_sfx("bellows", 0.5, 0.06)
+	_duck_music(-3.5, 0.30)
+	play_sfx("bellows", 2.5, 0.06)
 	if _bellows_tween != null and _bellows_tween.is_valid():
 		_bellows_tween.kill()
 	_bellows_tween = create_tween()
 	_bellows_tween.tween_interval(0.08)
-	_bellows_tween.tween_callback(func() -> void: play_sfx("fire", -3.0, 0.08))
+	_bellows_tween.tween_callback(func() -> void: play_sfx("fire", 0.5, 0.08))
 
 func play_fire() -> void:
-	play_sfx("fire", 0.0, 0.06)
+	play_sfx("fire", 1.5, 0.06)
 
 func play_anvil(temperatura: float = 1050.0) -> void:
+	_duck_music(-5.0, 0.35)
 	var hits: Array[String] = ["anvil_1", "anvil_2", "anvil_3"]
 	var chosen: String = hits[randi() % hits.size()]
 	if not audio_streams.has(chosen):
@@ -474,7 +533,7 @@ func play_anvil(temperatura: float = 1050.0) -> void:
 	if player == null:
 		return
 	var idx: int = players_pool.find(player)
-	var base_db: float = 2.0 + randf_range(-0.8, 0.8)
+	var base_db: float = 3.5 + randf_range(-0.6, 0.6)
 	if idx != -1 and idx < _pool_base_volumes.size():
 		_pool_base_volumes[idx] = base_db
 	player.stream = audio_streams[chosen] as AudioStream
@@ -498,34 +557,42 @@ func stop_forge_ambience() -> void:
 		forge_ambient_player.stop()
 
 func play_snip() -> void:
-	play_sfx("snip", 1.5, 0.06)
+	_duck_music(-4.0, 0.28)
+	play_sfx("snip", 3.2, 0.06)
 
 func play_whetstone() -> void:
-	play_sfx("whetstone", 0.0, 0.08)
+	_duck_music(-3.0, 0.25)
+	play_sfx("whetstone", 1.5, 0.08)
 
 func play_coins() -> void:
-	play_sfx("coins", 1.0, 0.05)
+	_duck_music(-3.5, 0.35)
+	play_sfx("coins", 3.0, 0.05)
 
 func play_place_item() -> void:
-	play_sfx("place_item", 0.5, 0.07)
+	play_sfx("place_item", 2.0, 0.07)
 
 func play_temp_ready() -> void:
-	play_sfx("temp_ready", 1.0, 0.05)
+	_duck_music(-4.5, 0.40)
+	play_sfx("temp_ready", 3.0, 0.05)
 
 func play_temp_overheat() -> void:
-	play_sfx("temp_overheat", 1.2, 0.06)
+	_duck_music(-5.0, 0.45)
+	play_sfx("temp_overheat", 3.5, 0.06)
 
 func play_pickaxe_hit() -> void:
-	play_sfx("pickaxe_hit", 1.5, 0.07)
+	_duck_music(-4.5, 0.30)
+	play_sfx("pickaxe_hit", 3.5, 0.07)
 
 func play_rock_shatter() -> void:
-	play_sfx("rock_shatter", 1.8, 0.06)
+	_duck_music(-5.0, 0.40)
+	play_sfx("rock_shatter", 3.5, 0.06)
 
 func play_torch_light() -> void:
-	play_sfx("torch_light", 0.8, 0.07)
+	play_sfx("torch_light", 2.0, 0.07)
 
 func play_step_complete() -> void:
-	play_sfx("step_complete", 1.0, 0.05)
+	_duck_music(-4.5, 0.45)
+	play_sfx("step_complete", 3.0, 0.05)
 
 func start_quench_steam() -> void:
 	if is_instance_valid(steam_player):
@@ -533,10 +600,11 @@ func start_quench_steam() -> void:
 			_steam_tween.kill()
 		if steam_player.stream == null and audio_streams.has("quench"):
 			steam_player.stream = audio_streams["quench"] as AudioStream
-		_steam_base_volume_db = 1.5
+		_steam_base_volume_db = 2.0
 		steam_player.volume_db = _compute_sfx_db(_steam_base_volume_db)
 		steam_player.pitch_scale = randf_range(0.94, 1.06)
 		if not steam_player.playing and sfx_volume > 0.01:
+			_duck_music(-4.0, 0.5)
 			steam_player.play()
 
 func stop_quench_steam() -> void:

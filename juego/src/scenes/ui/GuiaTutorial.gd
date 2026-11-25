@@ -125,6 +125,7 @@ var tutorial_finalizado: bool = false
 var parte_1_ocultada_temporalmente: bool = false
 
 var _tween_activo: Tween = null
+var _pos_x_base_original: float = -999999.0
 var _tween_transicion_partes: Tween = null
 var _parte_2_iniciada: bool = false
 var _ref_pueblo: Node = null
@@ -171,7 +172,8 @@ func _ready() -> void:
 		visible = false
 	else:
 		visible = true
-	_actualizar_vista_paso(paso_actual, false)
+		_actualizar_vista_paso(paso_actual, false)
+		call_deferred("_animar_aparicion_o_cambio_paso")
 	_resolver_referencias_escena()
 
 func _configurar_filtros_raton_seguros() -> void:
@@ -238,15 +240,13 @@ func activar_tutorial_noche_mina() -> void:
 	parte_1_ocultada_temporalmente = false
 	_parte_2_iniciada = true
 	visible = true
-	if is_instance_valid(panel_pergamino_tutorial):
-		panel_pergamino_tutorial.modulate.a = 1.0
-		panel_pergamino_tutorial.scale = Vector2.ONE
 	if is_instance_valid(temporizador_observacion) and temporizador_observacion.is_stopped():
 		temporizador_observacion.start()
 	if paso_actual < 11:
 		avanzar_a_paso(11)
 	else:
 		_actualizar_vista_paso(paso_actual, true)
+	_animar_aparicion_o_cambio_paso()
 
 ## Notifica un hito externo desde GameManager, estaciones, cama, mina o barriles
 func notificar_hito_externo(hito_id: String) -> void:
@@ -350,8 +350,7 @@ func _reanudar_visualmente_parte_2() -> void:
 	else:
 		visible = true
 	_actualizar_vista_paso(paso_actual, false)
-	_reproducir_sonido_paso()
-	_aplicar_pulso_elastico()
+	_animar_aparicion_o_cambio_paso()
 	parte_2_reanudada.emit()
 
 ## Oculta inmediatamente el tutorial a petición del jugador veterano
@@ -420,25 +419,52 @@ func _actualizar_vista_paso(num_paso: int, con_feedback: bool) -> void:
 			barra_progreso_tutorial.value = float(num_paso)
 
 	if con_feedback:
-		_reproducir_sonido_paso()
-		_aplicar_pulso_elastico()
+		_animar_aparicion_o_cambio_paso()
 
 func _reproducir_sonido_paso() -> void:
-	if is_instance_valid(AudioManager) and AudioManager.has_method("play_sfx"):
-		AudioManager.play_sfx("step_complete", 2.0, 0.04)
-		AudioManager.play_sfx("bell", -6.0, 0.05)
+	if is_instance_valid(AudioManager):
+		if AudioManager.has_method("play_tutorial_appear"):
+			AudioManager.play_tutorial_appear()
+		elif AudioManager.has_method("play_sfx"):
+			AudioManager.play_sfx("tutorial_appear", 3.0, 0.03)
 
-func _aplicar_pulso_elastico() -> void:
+func _animar_aparicion_o_cambio_paso() -> void:
 	if not is_instance_valid(panel_pergamino_tutorial):
 		return
 	if _tween_activo and _tween_activo.is_valid():
 		_tween_activo.kill()
 
+	_reproducir_sonido_paso()
+
 	panel_pergamino_tutorial.pivot_offset = panel_pergamino_tutorial.size * 0.5
-	panel_pergamino_tutorial.scale = Vector2(1.05, 0.95)
-	_tween_activo = create_tween()
-	_tween_activo.tween_property(panel_pergamino_tutorial, "scale", Vector2(0.98, 1.02), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_tween_activo.tween_property(panel_pergamino_tutorial, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if _pos_x_base_original < -900000.0:
+		_pos_x_base_original = panel_pergamino_tutorial.position.x
+	var pos_x_base: float = _pos_x_base_original
+	# Desplazamiento sutil a la derecha para entrada lateral suave
+	panel_pergamino_tutorial.position.x = pos_x_base + 80.0
+	panel_pergamino_tutorial.scale = Vector2(1.06, 1.06)
+	panel_pergamino_tutorial.modulate.a = 0.7
+
+	_tween_activo = create_tween().set_parallel(true)
+	_tween_activo.set_ignore_time_scale(true)
+	# 1. Entrada lateral desde la derecha
+	_tween_activo.tween_property(panel_pergamino_tutorial, "position:x", pos_x_base, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 2. Pulso / escala elástica sutil
+	_tween_activo.tween_property(panel_pergamino_tutorial, "scale", Vector2.ONE, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 3. Transparencia total
+	_tween_activo.tween_property(panel_pergamino_tutorial, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	# 4. Destello cálido de encabezado
+	if is_instance_valid(etiqueta_subtitulo_paso):
+		etiqueta_subtitulo_paso.modulate = Color(1.3, 1.2, 0.8, 1.0)
+		_tween_activo.tween_property(etiqueta_subtitulo_paso, "modulate", Color.WHITE, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	# 5. Destello cálido de borde
+	var sb: StyleBox = panel_pergamino_tutorial.get_theme_stylebox("panel")
+	if sb is StyleBoxFlat:
+		var sb_flat: StyleBoxFlat = sb as StyleBoxFlat
+		sb_flat.border_color = Color(1.0, 0.88, 0.45, 1.0)
+		_tween_activo.tween_property(sb_flat, "border_color", COLOR_BORDE_BRONCE, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _completar_tutorial_con_exito() -> void:
 	if tutorial_finalizado:
@@ -470,8 +496,7 @@ func _completar_tutorial_con_exito() -> void:
 	if is_instance_valid(boton_saltar_tutorial):
 		boton_saltar_tutorial.visible = false
 
-	_reproducir_sonido_paso()
-	_aplicar_pulso_elastico()
+	_animar_aparicion_o_cambio_paso()
 	tutorial_completado.emit()
 
 	var tw_cierre := create_tween()
@@ -723,3 +748,4 @@ func _on_game_manager_state_changed(nuevo_estado: int) -> void:
 		visible = false
 	elif tutorial_activo and not tutorial_finalizado:
 		visible = true
+		_animar_aparicion_o_cambio_paso()

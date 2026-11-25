@@ -92,6 +92,25 @@ corner_radius_bottom_left = 2
 content_margin_top = 3.0
 content_margin_bottom = 3.0
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_prompt"]
+bg_color = Color(0.0823529, 0.0627451, 0.0509804, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.960784, 0.760784, 0.258824, 0.95)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+content_margin_left = 16.0
+content_margin_top = 4.0
+content_margin_right = 16.0
+content_margin_bottom = 4.0
+shadow_color = Color(0, 0, 0, 0.6)
+shadow_size = 4
+shadow_offset = Vector2(0, 2)
+
 [node name="HUDPrincipal" type="CanvasLayer"]
 script = ExtResource("1_hud_script")
 
@@ -243,9 +262,9 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 20.0
-offset_top = -70.0
+offset_top = -78.0
 offset_right = -20.0
-offset_bottom = -18.0
+offset_bottom = -14.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
@@ -257,7 +276,7 @@ theme_override_constants/separation = 20
 [node name="EtiquetaReloj" type="Label" parent="BarraInferior/ContenedorFila"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.94902, 0.901961, 0.8, 1.0)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 14
 text = "DÍA 1  |  06:00 AM  |  DIURNA"
 
 [node name="ContenedorCentro" type="CenterContainer" parent="BarraInferior/ContenedorFila"]
@@ -266,8 +285,13 @@ size_flags_horizontal = 3
 
 [node name="EtiquetaInteraccion" type="Label" parent="BarraInferior/ContenedorFila/ContenedorCentro"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.709804, 0.603922, 0.415686, 1.0)
-theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.960784, 0.760784, 0.258824, 1.0)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.95)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/shadow_outline_size = 2
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_prompt")
 text = "[E] Interactuar"
 
 [node name="ContenedorEstadisticas" type="HBoxContainer" parent="BarraInferior/ContenedorFila"]
@@ -275,7 +299,7 @@ layout_mode = 2
 theme_override_constants/separation = 14
 
 [node name="BarraEstamina" type="ProgressBar" parent="BarraInferior/ContenedorFila/ContenedorEstadisticas"]
-custom_minimum_size = Vector2(110, 16)
+custom_minimum_size = Vector2(110, 18)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_styles/background = SubResource("StyleBoxFlat_stamina_bg")
@@ -286,11 +310,11 @@ show_percentage = false
 [node name="EtiquetaEstamina" type="Label" parent="BarraInferior/ContenedorFila/ContenedorEstadisticas"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.94902, 0.901961, 0.8, 1.0)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 13
 text = "Vigor: 100 / 100"
 
 [node name="EtiquetaMonedas" type="Label" parent="BarraInferior/ContenedorFila/ContenedorEstadisticas"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.95, 0.85, 0.4, 1.0)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 14
 text = "Oro: 50"
