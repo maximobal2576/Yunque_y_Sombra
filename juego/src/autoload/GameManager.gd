@@ -167,6 +167,13 @@ func consumir_lingote_barril_fragua(tipo: String) -> bool:
 	stock_barriles_cambiado.emit()
 	return true
 
+func devolver_lingote_barril_fragua(tipo: String) -> void:
+	if not stock_barriles_fragua.has(tipo):
+		return
+	var stock_actual: int = int(stock_barriles_fragua.get(tipo, 0))
+	stock_barriles_fragua[tipo] = stock_actual + 1
+	stock_barriles_cambiado.emit()
+
 func agregar_mena_barril_mina(tipo: String, cantidad: int = 1) -> void:
 	if cantidad <= 0:
 		return

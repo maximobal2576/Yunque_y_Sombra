@@ -703,6 +703,27 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_sub_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_action_btn_hover")
 text = "LLEVAR AL YUNQUE CENITAL"
 
+[node name="BotonRetirarLingote" type="Button" parent="PanelPrincipal/AreaContenido/EstacionFragua"]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = 90.0
+offset_top = 175.0
+offset_right = 300.0
+offset_bottom = 225.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.95, 0.85, 0.75, 1)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_sub_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_action_btn_hover")
+text = "DEVOLVER AL BARRIL"
+
 [node name="EtiquetaEstadoFragua" type="Label" parent="PanelPrincipal/AreaContenido/EstacionFragua"]
 layout_mode = 1
 anchors_preset = 12

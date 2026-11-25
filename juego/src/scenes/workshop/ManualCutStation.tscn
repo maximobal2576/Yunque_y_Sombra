@@ -180,7 +180,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
 theme_override_font_sizes/font_size = 14
-text = "Rebabas Cortadas: 0 / 3"
+text = "Cortes con Cizalla: 0 (Cortes libres)"
 
 [node name="EtiquetaPrecisionCorte" type="Label" parent="BarraSuperior"]
 layout_mode = 2
@@ -243,7 +243,7 @@ grow_horizontal = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.847059, 0.772549, 0.647059, 0.9)
 theme_override_font_sizes/font_size = 12
-text = "TAJADERA DE YUNQUE Y CIZALLA — DIBUJA BIEN LA FORMA DE CORTE (LARGO MÁX: 220 PX)"
+text = "TAJADERA DE YUNQUE Y CIZALLA — CORTES LIBRES ILIMITADOS (LARGO MÁX: 130 PX)"
 horizontal_alignment = 1
 
 [node name="RebabaSuperior" type="Polygon2D" parent="BancoCorte"]
@@ -367,7 +367,7 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.94902, 0.901961, 0.8, 1)
 theme_override_font_sizes/font_size = 13
-text = "Mantén presionado y arrastra la cizalla por donde quieras cortar el metal excedente."
+text = "Cortes libres sin límite: mantén presionado y arrastra la cizalla para cortar rebabas y modelar la pieza."
 horizontal_alignment = 1
 
 [node name="BotonIrATina" type="Button" parent="."]
